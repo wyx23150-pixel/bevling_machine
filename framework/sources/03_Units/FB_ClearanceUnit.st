@@ -17,7 +17,7 @@ VAR_OUTPUT
     uiTransferStep : UINT; (* 流利条/侧推/侧挡支线当前步骤，供监控定位等待点。 *)
 END_VAR
 VAR
-    fbLength : FB_ClearLength; (* P 支线：D5 升起、D4 移开。 *)
+    fbLength : FB_ClearLength; (* P 支线：D5 降到零位、D4 移到避让位、D5 再抬到高点。 *)
     fbTransfer : FB_ClearTransfer; (* 切割前流利条/侧推/侧挡避让支线。 *)
 END_VAR
 FUNCTION_BLOCK FB_ClearanceUnit

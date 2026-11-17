@@ -46,8 +46,8 @@ FOR i:=1 TO 17 DO
        xPermit 不受此影响，任何时候都要先满足。 *)
     IF xMotion AND NOT xManualMode THEN
         CASE i OF
-        (* D4 平移之前，D5 定长升降必须已经升起。 *)
-        4: xAllowed:=xAllowed AND F_At(aStatus[5],0.0);
+        (* D4 左右轴横移之前，D5 定长上下必须已经降到零位：部分行程高度不够，抬起状态横移会撞。 *)
+        4: xAllowed:=xAllowed AND F_At(aStatus[5],stRecipe.lrLengthDown);
         (* D8 平台旋转之前，盘刀和下压抬起、G3 侧推解除。 *)
         8: xAllowed:=xAllowed AND xKnifeUp AND xPressUp AND F_At(aStatus[11],0.0);
         (* G1 下压时，平台不得旋转，盘刀抬起且 D2 在回刀起点。 *)
@@ -58,11 +58,11 @@ FOR i:=1 TO 17 DO
                 (* 抬起前盘刀必须先抬起，否则刀还在工件里就松了压板。 *)
                 xAllowed:=xAllowed AND xKnifeUp;
             END_IF
-        (* G9 下刀时，下压到位、旋转停止、定长升起、流利条下降、侧挡下降。 *)
+        (* G9 下刀时，下压到位、旋转停止、定长抬到避让高点、流利条下降、侧挡下降。 *)
         17:
             IF aRequest[i].lrTarget>0.5 THEN
                 xAllowed:=xAllowed AND F_At(aStatus[9],1.0) AND NOT aStatus[8].xBusy
-                    AND F_At(aStatus[5],0.0) AND F_At(aStatus[12],0.0) AND F_At(aStatus[10],1.0);
+                    AND F_At(aStatus[5],stRecipe.lrLengthUp) AND F_At(aStatus[12],0.0) AND F_At(aStatus[10],1.0);
             END_IF
         (* D2 正向切割需下压和盘刀下降到位且盘刀运行；回刀需盘刀抬起。 *)
         2:

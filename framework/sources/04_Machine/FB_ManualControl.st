@@ -78,11 +78,12 @@ FOR i:=1 TO 17 DO
             END_IF
         (* 回零：上升沿锁存一次请求，之后每扫描重发直到完成；真实轴 D2/D8，D4 为仿真但保留入口。
            D3 盘刀是连续旋转主轴，只做 Run 不做回零，因此不在本白名单内。
+           D4 定长左右与 D5 定长上下都是真实轴，必须能单轴回零，否则绝对定位报 2002。
            这里不能像点动那样在分支开头清 aPending —— 回零是保持型动作，清了就只剩一个扫描周期，
            设备刚接收就会被下一扫描的 None 撤销，表现为「下发了但不动」。 *)
         ELSIF aManual[i].xHome THEN
             aRunID[i]:=0;
-            IF (i=2) OR (i=4) OR (i=8) THEN
+            IF (i=2) OR (i=4) OR (i=5) OR (i=8) THEN
                 IF NOT aPrev[i].xHome THEN
                     aPending[i]:=F_Command(E_DeviceAction.Home,F_NextID(udiCounter),0.0,0.0);
                 END_IF

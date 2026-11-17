@@ -16,12 +16,12 @@ VAR_OUTPUT
     xDone : BOOL; (* 整循环完成的单扫描脉冲；机械手等三路收尾全部结束后才产生。 *)
     xError : BOOL; (* 本设备或本子流程发生故障；具体原因见对应错误码。 *)
     udiErrorID : UDINT; (* 非法主步骤为 4800；主步超时为 4800+步号；步骤守护失败为 4800+步号+1，见下方守护表；支线错误则向上传递。 *)
-    uiClearLengthStep : UINT; (* 避让支线 P 的当前步骤：10 升起 D5，20 移开 D4，1000 完成。 *)
+    uiClearLengthStep : UINT; (* 避让支线 P 的当前步骤：10 D5 降到零位，20 D4 移到避让位，30 D5 抬到高点，1000 完成。 *)
     uiClearTransferStep : UINT; (* 避让支线 Q 当前步骤：10 降 G4，20 松 G3，30 降 G2，1000 完成。 *)
-    uiPostStep : UINT; (* 收尾总步骤：10 抬刀，20 抬压，30 等待三路完成，1000 结束。 *)
+    uiPostStep : UINT; (* 收尾总步骤：10 抬刀，20 抬压，30 等回刀与机械手，40 定长复位，1000 结束。 *)
     uiReturnKnifeStep : UINT; (* 收尾支线 A：10 喷油，20 D2 回刀，1000 完成。 *)
     uiUnloadStep : UINT; (* 机械手移料支线 B 步骤，10..110 每步加 10，1000 完成；详见 FB_Unload。 *)
-    uiResetLengthStep : UINT; (* 收尾支线 C：10 D4 定位，20 D5 下降，30 确认下降，1000 完成。 *)
+    uiResetLengthStep : UINT; (* 收尾支线 C：10 D5 降到零位，20 D4 回工作位，30 确认零位，1000 完成。 *)
 END_VAR
 VAR
     ePrevStep : E_AutoStep := E_AutoStep.Fault; (* 上扫描主工序状态，用于产生步骤入口标志。 *)
@@ -56,12 +56,12 @@ IF xRun AND NOT xError THEN
 CASE eStep OF
 (* 待机转入送料；没有直接跳到切割。 *)
 E_AutoStep.Idle: eStep:=E_AutoStep.FeedWait;
-(* D1 送料并正常等料；光电须先离开再到位，且 D5 必须在下降端。 *)
+(* D1 送料并正常等料；光电须先离开再到位，且定长上下 D5 必须在零位（检测位）。 *)
 E_AutoStep.FeedWait:
     IF xEntry THEN xSawSensorClear:=FALSE; END_IF
     IF NOT xMaterialAtLength THEN xSawSensorClear:=TRUE; END_IF
     aCommand[1]:=F_Command(E_DeviceAction.Run,udiToken,0.0,stRecipe.lrBeltVelocity);
-    IF xSawSensorClear AND xMaterialAtLength AND F_At(aStatus[5],1.0) THEN eStep:=E_AutoStep.StopFeed; END_IF
+    IF xSawSensorClear AND xMaterialAtLength AND F_At(aStatus[5],stRecipe.lrLengthDown) THEN eStep:=E_AutoStep.StopFeed; END_IF
 (* 本步不再给 D1 运行请求，整机周期清空请求后等待皮带非运行、非忙。 *)
 E_AutoStep.StopFeed:
     IF NOT aStatus[1].xActive AND NOT aStatus[1].xBusy THEN eStep:=E_AutoStep.Push; END_IF

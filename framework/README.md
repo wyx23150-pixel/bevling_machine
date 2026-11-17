@@ -144,18 +144,23 @@
 
 `GVL_DeviceIds` 提供对应常量。G2 的三个逻辑继电器需求在 `GVL_IO.axG2RelayDemand[1..3]`，对应 300、400、600 料型，当前均未绑定实际输出。
 
-## 真实轴接管（D2 / D3 / D8）
+## 真实轴接管（D1 / D2 / D3 / D4 / D5 / D8）
 
 混跑设计：整机基准仍是仿真，真实设备按编号逐台接管。**`xSimulation` 不要改成 FALSE**，否则 `FB_Machine` 会立刻报 3001 并进 Fault，连手动都进不去。
 
 | 项 | 内容 |
 |---|---|
-| D2 切割走刀 | `Axis_1`，汇川 SV660N，`InoSV660N` 从站 |
-| D3 盘刀旋转 | `pandao`，汇川 SV660N，`InoSV660N_1` 从站；**只收 `Run` 不收定位，不参与回零** |
-| D8 平台旋转 | `ASDA_E3_1`，台达 ASDA-B3-E，`ASDA_B3_E_CoE_Drive` 从站 |
-| 其余 14 台 | 继续 `FB_SimDevice` / `FB_Axis` / `FB_Motor` / `FB_Cylinder` / `FB_Valve` |
+| D1 送料皮带 | `songliao`，`ASDA_B3_E_CoE_Drive_3` 从站；按定位轴建模，只收 `Run` / `Jog` |
+| D2 切割走刀 | `qiege`，汇川 SV660N，`ASDA_B3_E_CoE_Drive_1` 从站 |
+| D3 盘刀旋转 | `pandao`，汇川 SV660N，`ASDA_B3_E_CoE_Drive_2` 从站；**只收 `Run` 不收定位，不参与回零** |
+| D4 定长左右 | `dingchang_zuoyou`，步进 `HD3_EL` 从站；工作位 100mm，避让位 1000mm |
+| D5 定长上下 | `dingchang_shangxia`，步进 `DM3B_EC542` 从站；零位 0mm，机械手避让高点 50mm |
+| D8 平台旋转 | `xuanzhuan`，台达 ASDA-B3-E，`ASDA_B3_E_CoE_Drive` 从站 |
+| 其余 10 台 | 继续 `FB_SimDevice` / `FB_Axis` / `FB_Motor` / `FB_Cylinder` / `FB_Valve` / `FB_RealSensor`(D6) |
 | 设置入口 | `GVL_RealDevice.stSettings`（类型 `ST_RealDeviceSettings`） |
 | 适配功能块 | `FB_RealAxis`，每个真实轴一个实例，在 `FB_DeviceManager` 中无条件调用 |
+
+> **从站名不是轴名。** `ASDA_B3_E_CoE_Drive_*` / `HD3_EL` / `DM3B_EC542` 是 EtherCAT 驱动器节点名，代码里 `fbRealDx(Axis := ...)` 必须写它下面那个**轴对象名**（`songliao` / `qiege` / `pandao` / `dingchang_zuoyou` / `dingchang_shangxia` / `xuanzhuan`）。写错不会报编译错误，任何合法轴名都能通过类型检查，只能靠单点测试发现。
 
 > D3 盘刀在自动流程里只出现在 `SpindleOn` / `Cutting` 两步（`E_DeviceAction.Run`），`FB_RealAxis` 的 `Run` 相位（40）不检查 `xHomed`，所以它不占初始化第 25 步的完成条件，也不参与 `stStatus.xRealAxesHomed` 判定。它目前按**线性模式**配置，接旋转主轴前需重新标定单位与速度上限。
 
@@ -163,11 +168,11 @@
 
 | 字段 | 默认 | 作用 |
 |---|---|---|
-| `axRealDevice[1..17]` | 全 FALSE | 逐台接管。本版本只认 2、3 和 8，其它编号置 TRUE 会在该设备状态上报 3002 |
+| `axRealDevice[1..17]` | 1/2/3/4/5/6/8/9/10/17 为 TRUE | 逐台接管。本版本只认 1、2、3、4、5、6、8、9、10、11、17，其它编号置 TRUE 会在该设备状态上报 3002 |
 | `xRelativeVerify` | FALSE | 相对验证模式：**未回零**的真实轴把定位命令解释为「+d → 停留 → −d」往返；回零成功后自动改走绝对定位，本开关不再生效 |
 | `xInterlockBypass` | FALSE | **预留字段**：手动模式已默认不做机构互锁，本开关当前不影响任何判定；后续给手动按需补互锁时再用 |
 | `xSafetyBypass` + `xSafetyBypassConfirm` | 全 FALSE | 两级安全旁路，必须同时为 TRUE 才生效（`F_SafetyBypassActive`） |
-| `xUseRealMaterial` | FALSE | TRUE 才用真实定长光电，默认仍由 `FB_SimPlant` 产生来料 |
+| `xUseRealMaterial` | TRUE | TRUE 用真实定长光电（设备 6）的到位信号；FALSE 才回退到 `FB_SimPlant` 的仿真来料 |
 | `lrVerifyDistance` / `Velocity` / `Acceleration` / `Deceleration` | 1.0 / 2.0 / 50.0 / 50.0 | 验证用的低速小加速度；速度同时作为真实设备的手动速度上限 |
 | `tVerifyDwell` | 500 ms | 往返之间的停留，保证 Execute 拉低至少一个扫描 |
 | `lrVerifyMeasuredByHand` | 0.0 | 人工用百分表量到的实际位移，用于核对轴单位 |
@@ -186,17 +191,19 @@
 | 3002 | 该编号被请求接管但本版本未支持 |
 | 40000 + MC 错误码 | 任一 MC 功能块报错，低 16 位保留原码便于查手册 |
 
-### 回零（2026-10-30 接入，D4 已实测通过）
+### 回零（2026-10-30 接入；D2 已实测，D4/D5 待验证）
 
 `FB_Initialize` 第 30 步对 D2/D4 发的是**绝对定位**（`lrCutHome` / `lrLengthPosition`），所以回零是初始化的前置条件。做法是**把回零并进初始化流程**，不必再手动先回零：
 
 | 步骤 | 内容 |
 |---|---|
 | 10 | G9 抬刀、G1 抬压、G8 开夹爪 |
-| 20 | D5 升起、G2 提升、G3 释放、G4 提升、G7 下降 |
-| **25** | **D2 / D4 执行 `MC_Homing`**（新增） |
-| 30 | D2/D4/D7/D8 绝对定位到配方坐标 |
-| 40 | D5 下降 |
+| 20 | G2 提升、G3 释放、G4 提升、G7 下降（**此处不能给 D5 发定位**，未回零会报 2002） |
+| **25** | **D5 单独回零**，回零即落到零位；初始化全程不抬升 |
+| **28** | **D2 / D4 / D8 执行 `MC_Homing`** |
+| 30 | 确认 D5 在零位（回零坐标是 0 时为空走） |
+| 35 | D2 / D4 / D7 / D8 绝对定位到配方坐标（D4 → 100mm） |
+| 40 | 确认 D5 仍在零位 |
 
 `FB_RealAxis` 的实现只有一行调用：
 
@@ -234,6 +241,42 @@ fbHoming(Axis := Axis, Execute := xHomeReq);
 `xRelativeVerify` 仍然保留，但语义收窄为「**未回零时**的临时替代」：把 Position 解释为「+`lrVerifyDistance` → 停留 → −`lrVerifyDistance`」，走完仍回写同一个 udiToken，上层 `F_Done` 语义不变。该模式下 `FB_Machine` 拒绝进自动（`uiRemoteResult = 4`），因为绝对位置是「假」的。
 
 `lrVerifyRatio = 实测/指令` 只能证明「指令与反馈自洽」，**不能证明 1 个单位 = 1 mm**。轴单位若被错设成「转」，比值仍是 1.0 却实际走了 10 mm。真实比例必须用外部量具：命令走 1.000，用百分表读实际位移。
+
+### 定长双轴（D4 / D5，2026-11-13 接入）
+
+定长机构是一套「光电 + 两根步进轴」：D4 负责把光电沿左右方向移到指定长度处，D5 负责把光电升降到检测高度或让开机械手。
+
+**坐标是毫米，不是 0/1。** 早期仿真用 `0=升起 / 1=下降`，改成真实轴后含义整体反转，所有判据都改用配方字段：
+
+| 配方字段 | 默认 | 含义 |
+|---|---|---|
+| `lrLengthPosition` | 100 mm | D4 工作位，料到位就在这里被光电检测到 |
+| `lrLengthClear` | 1000 mm | D4 避让位，切割前后退到这里 |
+| `lrLengthDown` | 0 mm | D5 零位／检测位 |
+| `lrLengthUp` | 50 mm | D5 机械手避让高点 |
+| `lrLengthVelocity` | 100 mm/s | D4 自动速度 |
+| `lrLengthLiftVelocity` | 50 mm/s | D5 自动速度 |
+
+**动作规则（顺序不能改，互锁按它判）**
+
+1. **左右横移前，上下必须先在零位**。部分位置抬起状态高度不够，会撞。
+   `FB_Interlocks` 里 `4:` 用 `F_At(aStatus[5], lrLengthDown)` 守住这条。
+2. **抬起 50mm 只为给机械手让位**，不给切割让位。切割时 D5 保持抬起，G9 下刀前置检查 `F_At(aStatus[5], lrLengthUp)`。
+3. **定长复位必须等机械手完全退开**才做，所以 `FB_PostCut` 里它是第 40 步，不再和第 30 步的机械手并行。
+
+**一个循环里的顺序**
+
+| 阶段 | 模块 | 动作 |
+|---|---|---|
+| 初始化 | `FB_Initialize` 20→25→28→30→35→40 | 摆姿态 → D5 回零落零位 → 其余轴回零 → 确认零位 → D4 到 100 → 确认 |
+| 送料等料 | `FB_AutoCycle.FeedWait` | D1 运行；D5 必须在零位才认料到位 |
+| 切割前避让 | `FB_ClearLength` 10→20→30 | D5 → 0 → D4 → 1000 → D5 → 50 |
+| 切割 | `FB_AutoCycle.Cutting` | D5 保持 50，机械手不受挡 |
+| 收尾复位 | `FB_PostCut` 30→40，`FB_ResetLength` 10→20→30 | 等回刀+机械手 → D5 → 0 → D4 → 100 → 确认 |
+
+速度上限在同一处配置：`FB_DeviceManager` 里 `aConfig[4].lrMaxVelocity := 100`、`aConfig[5].lrMaxVelocity := 50`，加减速都取 300 mm/s²。900mm 横移约 9 秒，两段（避让 + 复位）合计约 18 秒/循环。
+
+> **注意**：D4 的 900mm 行程是当前配方值（100 → 1000），实际行程与安全余量尚未在实机上标定。首次测试务必先手动低速点动确认行程两端没有硬限位冲突。
 
 ### 首轮调试顺序（每步都能独立验证）
 

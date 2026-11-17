@@ -239,7 +239,8 @@ aValveOut:=fbDevices.aValveOut;
 aValveOutAux:=fbDevices.aValveOutAux;
 aG2Valve:=fbDevices.aG2Valve;
 uiG2Band:=fbDevices.uiG2Band;
-fbPlant(xEnable:=xSimulation,stSettings:=stSim,aStatus:=aDeviceStatus);
+fbPlant(xEnable:=xSimulation,stSettings:=stSim,aStatus:=aDeviceStatus,
+    lrLengthDownPos:=stActiveRecipe.lrLengthDown);
 (* 十二、集中发布状态；机械手/定长/回刀卡在哪一步，可从对应 ui...Step 追踪。 *)
 (* 故障一律清运行态：故障原因消失后不会自己恢复运行，必须重新按启动。 *)
 IF stStatus.eState=E_MachineState.Fault THEN xRunState:=FALSE; END_IF

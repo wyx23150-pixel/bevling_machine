@@ -1,4 +1,5 @@
-(* 模块说明：收尾支线 C：D4 回检测位置、D5 下降到位、确认下降位置；随后具备来料检测条件。 *)
+(* 模块说明：收尾支线 C。顺序固定为「D5 先降到零位 -> D4 回工作位 -> 确认零位」，
+   降在前是为了保证左右横移全程有高度余量；完成后才具备来料检测条件。 *)
 FUNCTION_BLOCK FB_ResetLength
 VAR_INPUT
     xExecute : BOOL; (* 子流程执行许可；须保持到完成，清 FALSE 复位该流程步骤和错误。 *)
@@ -13,7 +14,7 @@ VAR_OUTPUT
     xDone : BOOL; (* 本子流程完成标志；执行许可撤销后复位。 *)
     xError : BOOL; (* 本设备或本子流程发生故障；具体原因见对应错误码。 *)
     udiErrorID : UDINT; (* 非法步骤码 4500；动作超时码=4500+uiStep，可据此定位本支线等待点。 *)
-    uiStep : UINT; (* 当前子步骤：0 待机，10/20/... 执行动作，1000 完成；切勿在线强制跳步。 *)
+    uiStep : UINT; (* 当前子步骤：0 待机，10 D5 降到零位，20 D4 回工作位，30 确认零位，1000 完成。 *)
 END_VAR
 VAR
     uiPrevStep : UINT := 65535; (* 上扫描步骤，用于判断本扫描是否刚进入新步骤。 *)
@@ -33,14 +34,14 @@ tonSpray(IN := xExecute AND (uiStep = 10) AND aStatus[13].xActive, PT := stRecip
 IF xExecute AND NOT xError THEN
 CASE uiStep OF
 0: (* 待机；许可有效时进入首个动作。 *) uiStep := 10;
-10: (* C010 定长 D4 回到配方检测位置 lrLengthPosition。 *)
-aCommand[4] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrLengthPosition, stRecipe.lrPositionVelocity);
-IF F_Done(aStatus[4], udiToken) THEN uiStep := 20; END_IF;
-20: (* C020 D4 到位后，定长 D5 下降。 *)
-aCommand[5] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
-IF F_Done(aStatus[5], udiToken) THEN uiStep := 30; END_IF;
-30: (* C030 确认 D5 下降端到位，后续送料才具备光电检测条件。 *)
-IF F_At(aStatus[5],1.0) THEN uiStep := 1000; END_IF;
+10: (* C010 先把定长上下 D5 降回零位；左右轴横移前必须先在低位。 *)
+aCommand[5] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrLengthDown, stRecipe.lrLengthLiftVelocity);
+IF F_Done(aStatus[5], udiToken) THEN uiStep := 20; END_IF;
+20: (* C020 D5 到位后，定长左右 D4 回到工作位置 lrLengthPosition。 *)
+aCommand[4] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrLengthPosition, stRecipe.lrLengthVelocity);
+IF F_Done(aStatus[4], udiToken) THEN uiStep := 30; END_IF;
+30: (* C030 确认 D5 仍在零位，后续送料才具备光电检测条件。 *)
+IF F_At(aStatus[5], stRecipe.lrLengthDown) THEN uiStep := 1000; END_IF;
 1000: (* 本支线完成，保持至 xExecute 撤销。 *) ;
 ELSE xError := TRUE; udiErrorID := 4500;
 END_CASE;

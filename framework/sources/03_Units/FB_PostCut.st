@@ -1,4 +1,4 @@
-(* 模块说明：切割后先 G9 抬刀，再 G1 抬压；之后同时执行回刀、机械手移料、定长复位，三路全完成才结束。 *)
+(* 模块说明：切割后先 G9 抬刀，再 G1 抬压；之后回刀与机械手移料并行，两路都结束后再做定长复位。 *)
 FUNCTION_BLOCK FB_PostCut
 VAR_INPUT
     xExecute : BOOL; (* 子流程执行许可；须保持到完成，清 FALSE 复位该流程步骤和错误。 *)
@@ -13,10 +13,10 @@ VAR_OUTPUT
     xDone : BOOL; (* 本子流程完成标志；执行许可撤销后复位。 *)
     xError : BOOL; (* 本设备或本子流程发生故障；具体原因见对应错误码。 *)
     udiErrorID : UDINT; (* 非法总步骤为 4700，超时为 4700+总步号；支线故障则向上传递支线错误码。 *)
-    uiStep : UINT; (* 当前子步骤：0 待机，10/20/... 执行动作，1000 完成；切勿在线强制跳步。 *)
+    uiStep : UINT; (* 当前子步骤：0 待机，10 抬刀，20 抬压，30 等回刀与机械手，40 定长复位，1000 完成。 *)
     uiKnifeStep : UINT; (* 收尾回刀支线 A 当前步骤：喷油、回刀或完成。 *)
     uiUnloadStep : UINT; (* 机械手移料支线 B 步骤，10..110 每步加 10，1000 完成；详见 FB_Unload。 *)
-    uiLengthStep : UINT; (* 定长支线当前步骤，供监控定位等待点。 *)
+    uiLengthStep : UINT; (* 定长复位支线 C 当前步骤，供监控定位等待点。 *)
 END_VAR
 VAR
     fbKnife : FB_ReturnKnife; (* 收尾支线 A：喷油后回刀。 *)
@@ -44,17 +44,21 @@ IF xExecute AND NOT xError THEN
     20: (* 再 G1 下压提升，等待本次序号完成。 *)
         aCommand[9] := F_Command(E_DeviceAction.Position,udiToken,0.0,stRecipe.lrPositionVelocity);
         IF F_Done(aStatus[9],udiToken) THEN uiStep := 30; END_IF
-    30: (* 等待回刀、机械手移料、定长复位三路全部完成。 *)
-        IF fbKnife.xDone AND fbUnload.xDone AND fbLength.xDone THEN uiStep := 1000; END_IF
-    1000: (* 三路收尾结束，保持完成反馈直到执行许可撤销。 *) ;
+    30: (* 只等回刀和机械手移料两路完成。定长复位不能在这里并行：
+            D5 一降下来就会挡住机械手，必须等机械手彻底退开后再动。 *)
+        IF fbKnife.xDone AND fbUnload.xDone THEN uiStep := 40; END_IF
+    40: (* 机械手退开后才做定长复位：D5 降零位 -> D4 回工作位。 *)
+        IF fbLength.xDone THEN uiStep := 1000; END_IF
+    1000: (* 三路收尾全部结束，保持完成反馈直到执行许可撤销。 *) ;
     ELSE xError := TRUE; udiErrorID := 4700;
     END_CASE
     IF tonStep.Q THEN xError := TRUE; udiErrorID := 4700+UINT_TO_UDINT(uiStep); END_IF
 END_IF
-(* 三路只在总步骤 30 同时使能，并且每扫描调用；等待三路全完成才退出。 *)
+(* 三路每扫描都要调用；回刀与机械手在总步骤 30 使能，定长复位在总步骤 40 使能，
+   保证 D5 下降发生在机械手完全退出之后。 *)
 fbKnife(xExecute:=xExecute AND (uiStep=30),stRecipe:=stRecipe,aCommand:=aCommand,aStatus:=aStatus,udiCounter:=udiCounter);
 fbUnload(xExecute:=xExecute AND (uiStep=30),stRecipe:=stRecipe,aCommand:=aCommand,aStatus:=aStatus,udiCounter:=udiCounter);
-fbLength(xExecute:=xExecute AND (uiStep=30),stRecipe:=stRecipe,aCommand:=aCommand,aStatus:=aStatus,udiCounter:=udiCounter);
+fbLength(xExecute:=xExecute AND (uiStep=40),stRecipe:=stRecipe,aCommand:=aCommand,aStatus:=aStatus,udiCounter:=udiCounter);
 IF fbKnife.xError OR fbUnload.xError OR fbLength.xError THEN
     xError:=TRUE; udiErrorID:=MAX(fbKnife.udiErrorID,MAX(fbUnload.udiErrorID,fbLength.udiErrorID));
 END_IF
