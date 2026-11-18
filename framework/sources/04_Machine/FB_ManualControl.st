@@ -1,8 +1,9 @@
-(* 模块说明：将手动按钮转为统一设备请求。点动松开即取消；定位与回零请求保持到本次完成；D6 不调度。 *)
+(* 模块说明：将手动按钮转为统一设备请求。点动松开即取消；定位与回零请求保持到本次完成；D6 不调度。
+   进入手动后必须先观察到一次全部按钮释放，否则不开放任何手动动作（见下方武装逻辑）。 *)
 FUNCTION_BLOCK FB_ManualControl
 VAR_INPUT
-	xEnable : BOOL; (* 手动模式且按钮释放联锁已满足时允许；未使能也同步按钮快照。 *)
-	stReal : ST_RealDeviceSettings; (* 真实设备接管设置；真实编号的手动速度收紧到验证速度。 *)
+	xInManual : BOOL; (* 当前是否处于手动模式；模块内部还要观察到一次全部按钮释放才真正放行动作。 *)
+	stReal : ST_RealDeviceSettings; (* 真实设备接管设置；真实编号的手动速度上限取 lrManualVelocityMax。 *)
 	aManual : ARRAY[1..17] OF ST_ManualCommand; (* 各设备手动请求，索引 1..17；进入手动后先释放所有按钮再允许动作。 *)
 END_VAR
 VAR_IN_OUT
@@ -14,19 +15,40 @@ VAR_OUTPUT
 	uiRejectDevice : UINT; (* 本扫描最后一个手动拒绝设备索引；0 无，常见原因是冲突按钮或不支持该动作。 *)
 END_VAR
 VAR
-	aPrev : ARRAY[1..17] OF ST_ManualCommand; (* 上扫描手动按钮快照；即使禁用仍更新，防止按住按钮切模式后被误作新上升沿。 *)
+	aPrev : ARRAY[1..17] OF ST_ManualCommand; (* 上扫描手动按钮快照；即使未放行仍更新，防止按住按钮切模式后被误作新上升沿。 *)
 	aPending : ARRAY[1..17] OF ST_DeviceCommand; (* 手动定位或回零的锁存请求，直到本次命令完成；点动或运行优先时清除。 *)
 	aRunID : ARRAY[1..17] OF UDINT; (* 各设备按住运行/点动时保持的序号，按钮释放后归零。 *)
 	i : INT; (* 本扫描数组遍历索引；含义及范围以当前 FOR 循环为准。 *)
 	lrVelocity : LREAL; (* 本扫描限幅后的手动速度，取绝对值限幅 0.1..100；反向点动时变为负值。 *)
 	lrVelocityMax : LREAL; (* 本扫描速度上限；真实设备收紧到验证速度，防止全速冲出。 *)
-	uiPressed : UINT; (* 本扫描该设备同时按下的手动按钮个数；大于 1 视为冲突并拒绝。 *)
+	aPressedCount : ARRAY[1..17] OF UINT; (* 本扫描各设备按下的手动按钮个数；同一份清单同时供"全部已释放"和"多键冲突"判断。 *)
+	xAllReleased : BOOL; (* 本扫描 17 台设备一个手动按钮都没按下。 *)
+	xArmed : BOOL; (* 手动武装：进入手动后必须观察到一次全部释放才置位，离开手动即清除。 *)
+	xEnabled : BOOL; (* 本扫描手动动作总放行 = 处于手动 AND 已武装。 *)
 END_VAR
 FUNCTION_BLOCK FB_ManualControl
+(* 手动"先释放再放行"在本块内部完成。点动与连续运行都是电平型命令，若进手动时手上还按着，
+   第一个扫描就会动作；所以必须先观察到一次全部按钮释放，才开放任何手动动作。
+   本扫描的按钮统计只做一遍，同时供下面的"全部释放"和"多键冲突"两处使用。 *)
+xAllReleased:=TRUE;
+FOR i:=1 TO 17 DO
+    aPressedCount[i]:=0;
+    IF aManual[i].xJogPositive THEN aPressedCount[i]:=aPressedCount[i]+1; END_IF
+    IF aManual[i].xJogNegative THEN aPressedCount[i]:=aPressedCount[i]+1; END_IF
+    IF aManual[i].xMove THEN aPressedCount[i]:=aPressedCount[i]+1; END_IF
+    IF aManual[i].xRun THEN aPressedCount[i]:=aPressedCount[i]+1; END_IF
+    IF aManual[i].xHome THEN aPressedCount[i]:=aPressedCount[i]+1; END_IF
+    IF aPressedCount[i]>0 THEN xAllReleased:=FALSE; END_IF
+END_FOR
+(* 武装：离开手动立即撤销；在手动里观察到一次全释放才置位，且置位后保持。 *)
+IF NOT xInManual THEN xArmed:=FALSE;
+ELSIF xAllReleased THEN xArmed:=TRUE;
+END_IF
+xEnabled:=xInManual AND xArmed;
 (* 每扫描重新判断按钮冲突；无合法请求的设备由整机统一撤销动作。 *)
 uiRejectDevice:=0;
 FOR i:=1 TO 17 DO
-    IF NOT xEnable THEN
+    IF NOT xEnabled THEN
         aPending[i].eAction:=E_DeviceAction.None;
         aRunID[i]:=0;
     ELSIF i<>6 THEN
@@ -51,13 +73,7 @@ FOR i:=1 TO 17 DO
             lrVelocity:=LIMIT(0.1,ABS(aManual[i].lrVelocity),lrVelocityMax);
         END_IF
         (* 任意两个手动按钮同时按下都算冲突：正反点动、点动与定位/运行/回零、定位与运行/回零、运行与回零。 *)
-        uiPressed:=0;
-        IF aManual[i].xJogPositive THEN uiPressed:=uiPressed+1; END_IF
-        IF aManual[i].xJogNegative THEN uiPressed:=uiPressed+1; END_IF
-        IF aManual[i].xMove THEN uiPressed:=uiPressed+1; END_IF
-        IF aManual[i].xRun THEN uiPressed:=uiPressed+1; END_IF
-        IF aManual[i].xHome THEN uiPressed:=uiPressed+1; END_IF
-        IF uiPressed>1 THEN
+        IF aPressedCount[i]>1 THEN
             uiRejectDevice:=INT_TO_UINT(i); aPending[i].eAction:=E_DeviceAction.None;
         (* 点动电平控制，只支持 D2/D4/D5/D7/D8；速度符号决定方向，松开后不保持点动。 *)
         ELSIF aManual[i].xJogPositive OR aManual[i].xJogNegative THEN

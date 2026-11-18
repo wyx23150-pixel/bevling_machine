@@ -21,7 +21,6 @@ VAR
     udiToken : UDINT; (* 本步骤专用动作序号；同一步中的设备共用该号，以排除旧完成信号。 *)
     xEntry : BOOL; (* 本扫描为新步骤入口；用于分配新序号并复位步骤超时计时。 *)
     tonStep : TON; (* 步骤超时定时器；进入新步骤时复位，超时错误码由模块及当前步号组成。 *)
-    tonSpray : TON; (* 通用子流程模板的喷油定时器，只有 FB_ReturnKnife 用其完成条件。 *)
 END_VAR
 FUNCTION_BLOCK FB_ResetLength
 (* 执行许可撤销即复位；步骤入口换新序号，每步等待本次动作完成，超时码=模块基码+步号。 *)
@@ -30,7 +29,6 @@ xEntry := uiStep <> uiPrevStep;
 IF xEntry THEN udiToken := F_NextID(udiCounter); END_IF;
 uiPrevStep := uiStep;
 tonStep(IN := xExecute AND (uiStep > 0) AND (uiStep < 1000) AND NOT xEntry, PT := stRecipe.tStepTimeout);
-tonSpray(IN := xExecute AND (uiStep = 10) AND aStatus[13].xActive, PT := stRecipe.tSpray);
 IF xExecute AND NOT xError THEN
 CASE uiStep OF
 0: (* 待机；许可有效时进入首个动作。 *) uiStep := 10;

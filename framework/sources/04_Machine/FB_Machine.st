@@ -52,15 +52,12 @@ VAR
 	xStartRequest : BOOL; (* 本次启动事件=本地启动按钮上升沿或已接受的远程启动帧；两种事件分别处理以免相互吞掉。 *)
 	xResetDevices : BOOL; (* 本扫描设备复位脉冲，需复位上升沿、安全许可和仿真模式均满足。 *)
 	xLastSimulation : BOOL := TRUE; (* 上扫描仿真开关；切换模式时清除初始化并停止。 *)
-	xManualReleased : BOOL; (* 所有手动按钮都已释放，用于避免带着按住命令进入手动。 *)
-	xManualArmed : BOOL; (* 本次进入手动后已观察到全部按钮释放；离开手动即清除。 *)
 	eActiveMode : E_MachineMode; (* 当前初始化/运行时采纳的操作模式，用于检测运行中切换模式。 *)
 	xAnyReal : BOOL; (* 是否有任意设备由真实轴接管；全 FALSE 时后续分支与改造前逐语句一致。 *)
     udiInterlockFault : UDINT; (* 互锁违规码；互锁在报警汇总之后才调用，故本扫描存入、下扫描并入 udiFault。 *)
 	xAllHomed : BOOL; (* 所有已接管的真实轴都已完成回零；未接真实轴时为 TRUE，用于状态发布。 *)
 	dwRealMask : DWORD; (* 真实设备接管掩码，第 i 位置位表示设备 i 走真实轴；用 DWORD 是因为索引 17 需要第 16 位，WORD 会溢出丢位。 *)
 	dwLastRealMask : DWORD; (* 上扫描接管掩码；变化时清除初始化并回 Stopped。 *)
-	xLastRelativeVerify : BOOL; (* 上扫描相对验证开关；切换时清除初始化并回 Stopped。 *)
 	uiSafetySource : UINT; (* 安全许可来源：0 仿真源，1 真实源，2 调试旁路。 *)
 	uiInitReject : UINT; (* 初始化被拒绝的原因：0 未拒绝；回零已并入初始化流程，当前无拒绝分支，字段预留。 *)
 	i : INT; (* 本扫描数组遍历索引；含义及范围以当前 FOR 循环为准。 *)
@@ -119,18 +116,26 @@ IF NOT xSafetyOK THEN xRunState:=FALSE; END_IF
 IF NOT xAnyReal THEN uiSafetySource:=0;
 ELSIF xSafetyBypassActive AND NOT xRealSafetyOK THEN uiSafetySource:=2;
 ELSE uiSafetySource:=1; END_IF
-(* 三、整理当前报警原因并清空本扫描请求；未被子流程重新提出的动作自动取消。 *)
+(* 三、按固定优先级整理本扫描报警原因，并清空本扫描请求；未被子流程重新提出的动作自动取消。
+   优先级就是下面 IF 的先后，先到的原因胜出，后面的不再覆盖：
+     1001 安全许可丢失 > 3001 仿真总开关关闭 > 5000+ 机构互锁违规
+     > 流程错误（4xxx/46xx/47xx/48xx）> 10000+ 设备自身故障（取编号最小的一台）。
+   流程错误取的是上扫描的 fbInitialize/fbAuto 结果，因为这两个流程在本节之后才被调用。 *)
 udiFault:=0;
 IF NOT xSafetyOK THEN udiFault:=1001; END_IF
-IF udiInterlockFault<>0 THEN udiFault:=udiInterlockFault; END_IF
-IF NOT xSimulation THEN udiFault:=3001; END_IF
-(* 仿真开关、接管掩码或验证模式变化，均清除初始化并回 Stopped。 *)
-IF (xSimulation<>xLastSimulation) OR (dwRealMask<>dwLastRealMask) OR (stReal.xRelativeVerify<>xLastRelativeVerify) THEN
+IF (udiFault=0) AND (NOT xSimulation) THEN udiFault:=3001; END_IF
+IF (udiFault=0) AND (udiInterlockFault<>0) THEN udiFault:=udiInterlockFault; END_IF
+IF udiFault=0 THEN
+    IF fbInitialize.xError THEN udiFault:=fbInitialize.udiErrorID;
+    ELSIF fbAuto.xError THEN udiFault:=fbAuto.udiErrorID; END_IF
+END_IF
+(* 仿真开关或接管掩码变化，均清除初始化并回 Stopped。 *)
+IF (xSimulation<>xLastSimulation) OR (dwRealMask<>dwLastRealMask) THEN
     stStatus.eState:=E_MachineState.Stopped; xInitialized:=FALSE;
 END_IF
-xLastSimulation:=xSimulation; dwLastRealMask:=dwRealMask; xLastRelativeVerify:=stReal.xRelativeVerify;
+xLastSimulation:=xSimulation; dwLastRealMask:=dwRealMask;
 FOR i:=1 TO 17 DO
-    IF aDeviceStatus[i].xError THEN udiFault:=10000+INT_TO_UDINT(i); END_IF
+    IF (udiFault=0) AND aDeviceStatus[i].xError THEN udiFault:=10000+INT_TO_UDINT(i); END_IF
     aRequest[i]:=stEmpty;
 END_FOR
 (* 四、运行中切模式、停止或故障会撤销初始化，不能直接接续上一次工序。 *)
@@ -159,14 +164,17 @@ IF (stStatus.eState=E_MachineState.Fault) AND (fbAlarm.udiLatched=0) AND xResetD
     stStatus.eState:=E_MachineState.Stopped;
 END_IF
 IF fbAlarm.udiLatched<>0 THEN stStatus.eState:=E_MachineState.Fault; END_IF
-(* 六、仅停止态接受初始化；配方通过检查后取快照。 *)
+(* 六、仅自动模式接受初始化；允许从 Stopped 或 Ready 重跑（换配方后不必先按停止），
+   但禁止在初始化过程中或生产运行中重入 —— 初始化会让各轴回零，运行中重入可能撞料撞刀。
+   安全与仿真开关不再重复判断：它们已并入 xRunState 与 eState，这里只看状态与配方。 *)
 IF rtInitialize.Q AND xRunState THEN
-    (* 真实轴的回零已并入初始化第 25 步，这里不再要求预先打开相对验证。 *)
-    IF (stStatus.eState=E_MachineState.Stopped) AND xSimulation AND xSafetyOK AND F_RecipeValid(stRecipe) THEN
+    IF (stCommand.eMode=E_MachineMode.Automatic)
+       AND ((stStatus.eState=E_MachineState.Stopped) OR (stStatus.eState=E_MachineState.Ready))
+       AND F_RecipeValid(stRecipe) THEN
         stActiveRecipe:=stRecipe; stStatus.eState:=E_MachineState.Initializing;
         eActiveMode:=stCommand.eMode; xInitialized:=FALSE; uiInitReject:=0;
     ELSE
-        (* 当前无拒绝分支：回零并入初始化，uiInitReject 保留字段但不再置位。 *)
+        (* 本地按键被拒时无反馈；远程请求回一个"状态或本地停止不允许"。 *)
         IF xRemoteAccepted THEN stStatus.uiRemoteResult:=3; END_IF
     END_IF
 END_IF
@@ -180,10 +188,7 @@ IF stStatus.eState=E_MachineState.Ready THEN
     IF stCommand.eMode=E_MachineMode.Manual THEN
         stStatus.eState:=E_MachineState.Manual; eActiveMode:=E_MachineMode.Manual;
     ELSIF xStartRequest AND xRunState THEN
-        IF stReal.xRelativeVerify THEN
-            (* 相对验证模式下绝对位置不作生产依据，禁止进自动。 *)
-            stStatus.uiRemoteResult:=4;
-        ELSIF F_RecipeValid(stRecipe) THEN
+        IF F_RecipeValid(stRecipe) THEN
             stActiveRecipe:=stRecipe; eActiveMode:=E_MachineMode.Automatic;
             stStatus.eState:=E_MachineState.Automatic;
         ELSIF xRemoteAccepted THEN stStatus.uiRemoteResult:=5;
@@ -195,34 +200,25 @@ END_IF
 IF xStartRequest AND xRemoteAccepted AND (stStatus.eState<>E_MachineState.Automatic)
    AND (stStatus.uiRemoteResult=0) THEN stStatus.uiRemoteResult:=3; END_IF
 
-(* 八、手动进入联锁：观察到一次全部按钮释放后，才开放点动/定位操作。 *)
-xManualReleased:=TRUE;
-FOR i:=1 TO 17 DO
-    IF aManual[i].xJogPositive OR aManual[i].xJogNegative OR aManual[i].xMove OR aManual[i].xRun OR aManual[i].xHome THEN xManualReleased:=FALSE; END_IF
-END_FOR
-IF stStatus.eState<>E_MachineState.Manual THEN xManualArmed:=FALSE;
-ELSIF xManualReleased THEN xManualArmed:=TRUE;
-END_IF
+(* 八、手动"先释放再放行"的联锁已下沉到 FB_ManualControl：那里同时管按钮释放判定和按钮冲突统计，
+   本层只把"是否处于手动"传下去，不再自己另维护一份 5 个按钮的清单。 *)
 (* 九、每扫描调用各模式功能块，失能的流程同时复位；共享请求只由当前模式提出。 *)
 fbInitialize(xExecute:=stStatus.eState=E_MachineState.Initializing,stRecipe:=stActiveRecipe,
     aCommand:=aRequest,aStatus:=aDeviceStatus,udiCounter:=udiCounter);
-fbManual(xEnable:=(stStatus.eState=E_MachineState.Manual) AND xManualArmed,stReal:=stReal,
+fbManual(xInManual:=(stStatus.eState=E_MachineState.Manual),stReal:=stReal,
     aManual:=aManual,aCommand:=aRequest,aStatus:=aDeviceStatus,udiCounter:=udiCounter);
 fbAuto(xRun:=stStatus.eState=E_MachineState.Automatic,xContinuous:=stCommand.xContinuous,
     xMaterialAtLength:=xMaterial,stRecipe:=stActiveRecipe,aCommand:=aRequest,aStatus:=aDeviceStatus,udiCounter:=udiCounter);
-(* 十、汇总流程完成和流程错误，单循环完成后回到 Ready。 *)
+(* 十、汇总流程完成；流程错误不在这里锁存，已并入第三节优先级表，由唯一的 fbAlarm 调用统一处理。 *)
 IF fbInitialize.xDone THEN xInitialized:=TRUE; stStatus.eState:=E_MachineState.Ready; END_IF
-IF fbInitialize.xError OR fbAuto.xError THEN
-    udiFault:=MAX(fbInitialize.udiErrorID,fbAuto.udiErrorID);
-    fbAlarm(udiIncoming:=udiFault,xReset:=FALSE);
-    stStatus.eState:=E_MachineState.Fault; xInitialized:=FALSE;
-END_IF
 IF fbAuto.xDone THEN
     stStatus.udiCycleCount:=stStatus.udiCycleCount+1;
     IF NOT stCommand.xContinuous THEN stStatus.eState:=E_MachineState.Ready; END_IF
 END_IF
 (* 十一、总许可与机构互锁筛选请求，再调用设备管理器；流程判断使用此前的反馈。 *)
-xPermit:=xSimulation AND xSafetyOK AND xRunState AND (fbAlarm.udiLatched=0)
+(* 总许可只复核报警锁存：安全、仿真、运行态在前面已并入 eState，三个运行态本身就蕴含 xRunState。
+   这里再重复判断原始条件，只会让人误以为决策点在这一层。 *)
+xPermit:=(fbAlarm.udiLatched=0)
     AND ((stStatus.eState=E_MachineState.Initializing) OR (stStatus.eState=E_MachineState.Manual)
     OR (stStatus.eState=E_MachineState.Automatic));
 (* 互锁违规先清后置：违规在下面 fbInterlocks 之后才算出，本扫描存入，下扫描并入 udiFault。 *)
@@ -249,7 +245,6 @@ stStatus.xSimulation:=xSimulation; stStatus.xRealBackendAvailable:=xAnyReal;
 (* 对外掩码仍是 WORD，索引 17（第 16 位）不进这个字段；看真实接管请用 dwRealMask 内部量。 *)
 stStatus.xAnyRealDevice:=xAnyReal; stStatus.wRealDeviceMask:=DWORD_TO_WORD(dwRealMask);
 stStatus.xRunState:=xRunState;
-stStatus.xRelativeVerify:=stReal.xRelativeVerify;
 stStatus.xSafetyBypassed:=xSafetyBypassActive AND xAnyReal;
 stStatus.uiSafetySource:=uiSafetySource; stStatus.uiInitReject:=uiInitReject;
 stStatus.xRemoteStartStopAllowed:=xAllowRemoteStartStop;
