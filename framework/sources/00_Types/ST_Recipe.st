@@ -23,5 +23,8 @@ lrLengthVelocity : LREAL := 100.0; (* D4 定长左右轴自动模式速度，mm/
 lrLengthLiftVelocity : LREAL := 50.0; (* D5 定长上下轴自动模式速度，mm/s；行程 0..50mm，约 1 秒。 *)
 lrLengthDown : LREAL := 0.0; (* D5 定长上下轴的零位/检测位，mm；左右轴横移前必须先回到该位置。 *)
 lrLengthUp : LREAL := 50.0; (* D5 定长上下轴的机械手避让抬起位，mm；只在机械手动作期间保持。 *)
+lrSidePushWait : LREAL := 300.0; (* D9 侧推滑台等待位，mm；送料与侧推气缸动作时停在这里。 *)
+lrSidePushClear : LREAL := 700.0; (* D9 侧推滑台避让位，mm；侧推气缸缩回后滑台退到这里，让开切割与旋转。 *)
+lrSidePushVelocity : LREAL := 150.0; (* D9 侧推滑台定位速度，mm/s；400mm 行程约 3.5 秒。 *)
 END_STRUCT
 END_TYPE

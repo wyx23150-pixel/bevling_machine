@@ -28,7 +28,7 @@
 - 原试轴程序保存为 `90_Legacy/PRG_AxisDemo`，没有周期调用。
 - `GVL_Motion` 仅供旧 Demo 使用，新入口不引用它。
 - 实机适配（仅 D2/D4）、真实 I/O 地址、硬件安全回路接口和 Modbus 网络映射尚未全部接入。
-- `GVL_Parameters.xSimulation = FALSE` 会报未实现错误 3001，不会转入真实设备控制。**混跑时它必须保持 TRUE**：真实设备靠 `GVL_RealDevice.stSettings.axRealDevice[1..17]` 逐台接管，详见下一节。
+- `GVL_Parameters.xSimulation = FALSE` 会报未实现错误 3001，不会转入真实设备控制。**混跑时它必须保持 TRUE**：真实设备靠 `GVL_RealDevice.stSettings.axRealDevice[1..24]` 逐台接管，详见下一节。
 - `GVL_IO.axDigitalOutputs` 为未映射的普通 BOOL 数组，当前每周期置 FALSE。
 
 2026-10-15 框架逻辑版本的原生编译：0 错误、2 条警告（原有 CmpLog 日志库未加载、MainTask 未定义 POU）。
@@ -128,7 +128,7 @@
 - 轴：按住 `xJogPositive` 或 `xJogNegative` 点动，松开停止；速度取 `lrVelocity`，真实设备再用 `lrManualVelocityMax` 限幅（默认 200，写更大也无效）。
   `FB_ManualControl` 每扫描先撤销该设备请求再按按钮重写，所以松开即撤销，不会残留上一扫描的点动。
 - 轴或气缸：设置 `lrTarget`，给 `xMove` 上升沿，发出一次定位/动作请求。
-- 真实轴回零：给 `xHome` 上升沿，发出一次 `Home` 请求并保持到本次回零完成；只支持 D2/D4/D5/D8。
+- 真实轴回零：给 `xHome` 上升沿，发出一次 `Home` 请求并保持到本次回零完成；只支持 D2/D4/D5/D8/D9。
   回零成功后 `aDeviceStatus[i].xHomed = TRUE`，绝对定位才被放行。走的是 `CmpHCMotion.MC_Homing`（上位机回零），
   回零方式、开始方向、零点信号、快慢速、回零坐标全部取自**轴配置**，PLC 侧只给 `Axis` 和 `Execute`；
   超过 `tHomeTimeout`（默认 30 s）报 2004。
@@ -160,10 +160,14 @@
 | 15 | G7 | 机械手升降；0=下降，1=提升 |
 | 16 | G8 | 机械手夹爪；0=打开，1=夹紧 |
 | 17 | G9 | 盘刀升降；0=提升，1=下降 |
+| 18 | D9 | 侧推滑台电机；300=等待位（送料与侧推时停这里），700=避让位（推完退这里） |
+| 19–24 | — | 预留空位，`aConfig.eKind` 保持 `Unused`，不参与流程、仿真调度与回零统计 |
 
 `GVL_DeviceIds` 提供对应常量。G2 的三个逻辑继电器需求在 `GVL_IO.axG2RelayDemand[1..3]`，对应 300、400、600 料型，当前均未绑定实际输出。
 
-## 真实轴接管（D1 / D2 / D3 / D4 / D5 / D8）
+> **D9 的编号为什么是 18。** D1..D8 用掉 1..8，G1..G9 用掉 9..17，所以 D9 跳到 18，换算规则变成「D9 起：D 编号 + 9 = 索引」。数组统一留到 24，19..24 是备用位，以后加设备不用再改声明。
+
+## 真实轴接管（D1 / D2 / D3 / D4 / D5 / D8 / D9）
 
 混跑设计：整机基准仍是仿真，真实设备按编号逐台接管。**`xSimulation` 不要改成 FALSE**，否则 `FB_Machine` 会立刻报 3001 并进 Fault，连手动都进不去。
 
@@ -175,11 +179,12 @@
 | D4 定长左右 | `dingchang_zuoyou`，步进 `HD3_EL` 从站；工作位 100mm，避让位 1000mm |
 | D5 定长上下 | `dingchang_shangxia`，步进 `DM3B_EC542` 从站；零位 0mm，机械手避让高点 50mm |
 | D8 平台旋转 | `xuanzhuan`，台达 ASDA-B3-E，`ASDA_B3_E_CoE_Drive` 从站 |
-| 其余 10 台 | 继续 `FB_SimDevice` / `FB_Axis` / `FB_Motor` / `FB_Cylinder` / `FB_Valve` / `FB_RealSensor`(D6) |
+| D9 侧推滑台 | `cetui`，台达 ASDA-B3-E，`ASDA_B3_E_CoE_Drive_4` 从站；等待位 300mm，避让位 700mm，软限位 0–800mm，速度 150mm/s |
+| 其余 11 台 | 继续 `FB_SimDevice` / `FB_Axis` / `FB_Motor` / `FB_Cylinder` / `FB_Valve` / `FB_RealSensor`(D6) |
 | 设置入口 | `GVL_RealDevice.stSettings`（类型 `ST_RealDeviceSettings`） |
 | 适配功能块 | `FB_RealAxis`，每个真实轴一个实例，在 `FB_DeviceManager` 中无条件调用 |
 
-> **从站名不是轴名。** `ASDA_B3_E_CoE_Drive_*` / `HD3_EL` / `DM3B_EC542` 是 EtherCAT 驱动器节点名，代码里 `fbRealDx(Axis := ...)` 必须写它下面那个**轴对象名**（`songliao` / `qiege` / `pandao` / `dingchang_zuoyou` / `dingchang_shangxia` / `xuanzhuan`）。写错不会报编译错误，任何合法轴名都能通过类型检查，只能靠单点测试发现。
+> **从站名不是轴名。** `ASDA_B3_E_CoE_Drive_*` / `HD3_EL` / `DM3B_EC542` 是 EtherCAT 驱动器节点名，代码里 `fbRealDx(Axis := ...)` 必须写它下面那个**轴对象名**（`songliao` / `qiege` / `pandao` / `dingchang_zuoyou` / `dingchang_shangxia` / `xuanzhuan` / `cetui`）。写错不会报编译错误，任何合法轴名都能通过类型检查，只能靠单点测试发现。`ASDA_B3_E_CoE_Drive_5` 下还挂着一个**未接管**的轴 `jixieshou`，别和 `cetui` 搞混。
 
 > D3 盘刀在自动流程里只出现在 `SpindleOn` / `Cutting` 两步（`E_DeviceAction.Run`），`FB_RealAxis` 的 `Run` 相位（40）不检查 `xHomed`，所以它不占初始化第 25 步的完成条件，也不参与 `stStatus.xRealAxesHomed` 判定。它目前按**线性模式**配置，接旋转主轴前需重新标定单位与速度上限。
 
@@ -187,7 +192,7 @@
 
 | 字段 | 默认 | 作用 |
 |---|---|---|
-| `axRealDevice[1..17]` | 1/2/3/4/5/6/8/9/10/17 为 TRUE | 逐台接管。本版本只认 1、2、3、4、5、6、8、9、10、11、17，其它编号置 TRUE 会在该设备状态上报 3002 |
+| `axRealDevice[1..24]` | 1/2/3/4/5/6/8/9/10/17/18 为 TRUE | 逐台接管。本版本只认 1、2、3、4、5、6、8、9、10、11、17、18，其它编号置 TRUE 会在该设备状态上报 3002；19..24 保持 FALSE |
 | `xInterlockBypass` | FALSE | **预留字段**：手动模式已默认不做机构互锁，本开关当前不影响任何判定；后续给手动按需补互锁时再用 |
 | `xSafetyBypass` + `xSafetyBypassConfirm` | 全 FALSE | 两级安全旁路，必须同时为 TRUE 才生效（`F_SafetyBypassActive`） |
 | `xUseRealMaterial` | TRUE | TRUE 用真实定长光电（设备 6）的到位信号；FALSE 才回退到 `FB_SimPlant` 的仿真来料 |
@@ -216,9 +221,9 @@
 | 10 | G9 抬刀、G1 抬压、G8 开夹爪 |
 | 20 | G2 提升、G3 释放、G4 提升、G7 下降（**此处不能给 D5 发定位**，未回零会报 2002） |
 | **25** | **D5 单独回零**，回零即落到零位；初始化全程不抬升 |
-| **28** | **D2 / D4 / D8 执行 `MC_Homing`** |
+| **28** | **D2 / D4 / D8 / D9 执行 `MC_Homing`** |
 | 30 | 确认 D5 在零位（回零坐标是 0 时为空走） |
-| 35 | D2 / D4 / D7 / D8 绝对定位到配方坐标（D4 → 100mm），完成即结束 |
+| 35 | D2 / D4 / D7 / D8 / D9 绝对定位到配方坐标（D4 → 100mm，D9 → 300mm 等待位），完成即结束 |
 
 > 第 35 步之后原本还有一个「确认 D5 仍在零位」的第 40 步，2026-11-18 删掉了：第 30 步已经用 `F_Done` 确认过 D5 到位，第 35 步不发任何 D5 命令，再查一遍 `F_At` 只是重复确认已知状态。送料等料那一步本来就会判 `F_At(aStatus[5], lrLengthDown)`，那才是真正起作用的那次检查。
 
@@ -249,15 +254,15 @@ fbHoming(Axis := Axis, Execute := xHomeReq);
 | `ErrorID` | `SMC_ERROR` | OUT | 错误码 |
 
 - **只有 `Axis` 和 `Execute` 两个入口**，没有速度/方向/回零方式/原点开关之类的参数。回零方式、开始方向、原点输入检测方向、零点信号（Z 相）、正负限位模式、快慢速全部来自轴配置的「原点参数设置」页。
-- `MC_Homing` **没有 `Position` 入口**，所以 `ST_RealDeviceSettings.lrHomePosition` 现在不参与下发，回零后的坐标由轴配置里的回零坐标决定。该字段保留但已降级为预留。
+- `MC_Homing` **没有 `Position` 入口**，回零后的坐标由轴配置里的回零坐标决定，PLC 侧无法改写。
 - 库引用：`CmpHCMotion, 1.1.8.0 (Inovance)` 必须加进**应用**的库管理器。工程里原本只有设备描述自带的引用，应用层 `MC_Homing` 会报「没有定义标识符」；而且它带命名空间，要写 `CmpHCMotion.MC_Homing`。
-- `fbHoming.Done` → `xHomed := TRUE`，此后 `Position` 命令自动走绝对定位，不再看 `xRelativeVerify`；
+- `fbHoming.Done` → `xHomed := TRUE`，此后 `Position` 命令自动走绝对定位；
 - `fbHoming.Error` → `40000 + MC 错误码`；超时 → 2004，且**不置完成位**，避免上层误判已到位；
 - `xHomed` 是普通变量，**断电和完整下载都会清零**，必须重新回零。增量编码器断电后位置本就不可信，这是刻意的保守设计。
 
-`xRelativeVerify` 仍然保留，但语义收窄为「**未回零时**的临时替代」：把 Position 解释为「+`lrVerifyDistance` → 停留 → −`lrVerifyDistance`」，走完仍回写同一个 udiToken，上层 `F_Done` 语义不变。该模式下 `FB_Machine` 拒绝进自动（`uiRemoteResult = 4`），因为绝对位置是「假」的。
+> 2026-11-18 起，**未回零的轴收到 `Position` 一律报 2002**，不再有「相对往返」之类的降级路径。要在未回零时调试电机，用**点动**（走 `MC_MoveVelocity`，`FB_RealAxis` 的相位 50 不检查 `xHomed`）。
 
-`lrVerifyRatio = 实测/指令` 只能证明「指令与反馈自洽」，**不能证明 1 个单位 = 1 mm**。轴单位若被错设成「转」，比值仍是 1.0 却实际走了 10 mm。真实比例必须用外部量具：命令走 1.000，用百分表读实际位移。
+**关于「1 个单位 = 1 mm」**：`MC_ReadActualPosition` 的反馈只能证明「指令与反馈自洽」，**不能证明标度正确**。轴单位若被错设成「转」，指令 1.0 反馈也是 1.0，实际却走了 10 mm。真实比例必须用外部量具：命令走 1.000，用百分表读实际位移。
 
 ### 定长双轴（D4 / D5，2026-11-13 接入）
 
@@ -274,24 +279,49 @@ fbHoming(Axis := Axis, Execute := xHomeReq);
 | `lrLengthVelocity` | 100 mm/s | D4 自动速度 |
 | `lrLengthLiftVelocity` | 50 mm/s | D5 自动速度 |
 
+### 侧推滑台（D9，2026-11-18 接入）
+
+侧推气缸 G3 装在一条由 `cetui` 驱动的滑台上。滑台只去两个位置：
+
+| 配方字段 | 默认 | 含义 |
+|---|---|---|
+| `lrSidePushWait` | 300 mm | 等待位。送料和 G3 伸出时停在这里 |
+| `lrSidePushClear` | 700 mm | 避让位。G3 缩回后滑台退到这里，让开旋转与切割 |
+| `lrSidePushVelocity` | 150 mm/s | 定位速度；400mm 行程约 3.5 秒 |
+
+软限位 0–800mm、加速度 300 mm/s² 写在 `FB_DeviceManager` 的 `aConfig[18]`。
+
+**动作规则**
+
+1. **初始化时和 D4 一样**：第 28 步回零，第 35 步到等待位 300。回零走 `MC_Homing`，方式与原点信号取自轴配置。
+2. **只在这一轮切割的避让段退到 700**（`FB_ClearPush` 第 20 步），收尾第 40 步回 300。
+   所以 Ready 状态下滑台一定在等待位，下一轮可以直接送料。
+3. **G3 伸出与滑台移动互为前提**：G3 伸出要求滑台在 300 且 G1 未下压；滑台移动要求 G3 已缩回且 G1 未下压。
+   缩回的 G3 任何时候都放行。
+4. **平台旋转不以滑台为条件**（这两者不干涉），旋转仍只看「盘刀抬起、下压抬起、G3 已松」。
+
 **动作规则（顺序不能改，互锁按它判）**
 
 1. **左右横移前，上下必须先在零位**。部分位置抬起状态高度不够，会撞。
    `FB_Interlocks` 里 `4:` 用 `F_At(aStatus[5], lrLengthDown)` 守住这条。
 2. **抬起 50mm 只为给机械手让位**，不给切割让位。切割时 D5 保持抬起，G9 下刀前置检查 `F_At(aStatus[5], lrLengthUp)`。
 3. **定长复位必须等机械手完全退开**才做，所以 `FB_PostCut` 里它是第 40 步，不再和第 30 步的机械手并行。
+4. **侧推气缸 G3 与侧推滑台 D9 是一套机构**：气缸装在电机滑台上。所以互锁是双向的——
+   G3 伸出要求「G1 未下压 + D9 在等待位 300」，D9 移动要求「G3 已缩回 + G1 未下压」。
+   缩回的 G3 任何时候都放行，否则初始化第 20 步给它发 0 会被自己这条互锁拦住。
 
 **一个循环里的顺序**
 
 | 阶段 | 模块 | 动作 |
 |---|---|---|
-| 初始化 | `FB_Initialize` 10→20→25→28→30→35 | 摆姿态 → D5 回零落零位 → 其余轴回零 → 确认零位 → D4 到 100 |
-| 送料等料 | `FB_AutoCycle.FeedWait` | D1 运行；D5 必须在零位才认料到位 |
-| 切割前避让 | `FB_ClearLength` 10→20→30 | D5 → 0 → D4 → 1000 → D5 → 50 |
-| 切割 | `FB_AutoCycle.Cutting` | D5 保持 50，机械手不受挡 |
-| 收尾复位 | `FB_PostCut` 30→40，`FB_ResetLength` 10→20→30 | 等回刀+机械手 → D5 → 0 → D4 → 100 → 确认 |
+| 初始化 | `FB_Initialize` 10→20→25→28→30→35 | 摆姿态 → D5 回零落零位 → 其余轴回零 → 确认零位 → D4 到 100、D9 到 300 |
+| 送料等料 | `FB_AutoCycle.FeedWait` | D1 运行；D5 必须在零位才认料到位；D9 停在 300 |
+| 侧推 | `FB_AutoCycle.Push` | G3 伸出推一下（前提：G1 未下压、D9 在 300） |
+| 切割前避让 | `FB_ClearLength` 10→20→30 ∥ `FB_ClearTransfer` 10→20→30 ∥ `FB_ClearPush` 10→20 | P：D5 → 0 → D4 → 1000 → D5 → 50；Q：G4 降 → G3 松 → G2 降；R：等 G3 松到位 → D9 → 700 |
+| 切割 | `FB_AutoCycle.Cutting` | D5 保持 50，机械手不受挡，D9 停在 700 |
+| 收尾复位 | `FB_PostCut` 30→40，`FB_ResetLength` 10→20→30 | 等回刀+机械手 → D5 → 0 → D4 → 100 → 确认；同时 D9 → 300 |
 
-速度上限在同一处配置：`FB_DeviceManager` 里 `aConfig[4].lrMaxVelocity := 100`、`aConfig[5].lrMaxVelocity := 50`，加减速都取 300 mm/s²。900mm 横移约 9 秒，两段（避让 + 复位）合计约 18 秒/循环。
+速度上限在同一处配置：`FB_DeviceManager` 里 `aConfig[4].lrMaxVelocity := 100`、`aConfig[5].lrMaxVelocity := 50`、`aConfig[18].lrMaxVelocity := 150`，加减速都取 300 mm/s²。900mm 横移约 9 秒，两段（避让 + 复位）合计约 18 秒/循环。D9 走 400mm 约 3.5 秒，P 支线要 9 秒，所以 R 支线并行跑不增加节拍。
 
 > **注意**：D4 的 900mm 行程是当前配方值（100 → 1000），实际行程与安全余量尚未在实机上标定。首次测试务必先手动低速点动确认行程两端没有硬限位冲突。
 
@@ -312,7 +342,7 @@ fbHoming(Axis := Axis, Execute := xHomeReq);
 5. 百分表核对 1.000 指令的实际位移，误差 < 0.05 mm；差 10 倍说明轴单位/齿轮比配错。
 6. 接 `ASDA_E3_1` 到 D4，重复 3~5。**这一步之前必须先确认台达从站能进 OP**。
 7. 执行初始化 → `uiInitializeStep` 走 10→20→**25（回零）**→30→40→1000，回 Ready。
-8. 最后 17 台一起跑自动（D2/D4 真实，其余仿真），确认一个完整循环三路收尾全部完成。
+8. 最后全部设备一起跑自动（D2/D4/D5/D8/D9 真实，其余仿真），确认一个完整循环三路收尾全部完成。
 
 > **第 7、8 步已于 2026-10-30 17:0x 实测通过**（零代码改动，用的是 15:24 下载的版本）。
 >
@@ -346,8 +376,8 @@ fbHoming(Axis := Axis, Execute := xHomeReq);
 | 0 | Idle |
 | 10 | FeedWait：送料，等定长光电新的到位变化 |
 | 20 | StopFeed：停止输送 |
-| 30 | Push：推动气缸动作 |
-| 40 | Clearance：两路移开，全部完成后继续 |
+| 30 | Push：推动气缸 G3 伸出（前提：G1 未下压、D9 滑台在等待位） |
+| 40 | Clearance：三路移开，全部完成后继续 |
 | 50 | Rotate：平台旋转 D8 |
 | 60 | PressDown：下压 G1 |
 | 70 | KnifeDown：盘刀下降 G9 |
@@ -358,16 +388,24 @@ fbHoming(Axis := Axis, Execute := xHomeReq);
 | 120 | Complete：三路均完成，本循环结束 |
 | 900 | Fault |
 
-两路移开：定长上升 D5 → 定长移开 D4；另一支线为流利条下降 G4 → 解除侧推 G3 → 侧挡下降 G2。
+三路移开（并行）：
+- P：定长上升 D5 → 定长移开 D4；
+- Q：流利条下降 G4 → 解除侧推 G3 → 侧挡下降 G2；
+- R：等 G3 缩回到位 → 侧推滑台 D9 退到 700。R 之所以要等 G3，是因为两者装在同一套机构上，
+  拖着伸出的气缸走滑台就是硬撞；而 D9 走 400mm 只要 3.5 秒，比 P 的 9 秒短，所以并行不增加节拍。
 
 三路收尾：
 
 - A：喷油 G5 → 回刀 D2。当前以 `tSpray` 模拟喷油时长，具体关闭时机仍须确认。
 - B：侧挡提升 → 流利条提升 → 机械手提升 → 打开 → 前进 → 夹紧 → 拉动 → 打开 → 后退 → 下降 → 再回位。
 - C：定长回指定位置 D4 → 下降 D5 → 确认下降到位，具备光电检测条件。
+- 与 C 同时：侧推滑台 D9 回等待位 300（第 40 步内并行下发，两者是互不相干的轴）。
+  必须在某一轮结束前回到 300，否则下一轮送料时气缸推不到料。
 
 各子流程的 `uiStep` 使用 10、20、30…，1000 表示该支线完成。
-对应当前子步已发布在 `stStatus.uiClearLengthStep`、`uiClearTransferStep`、`uiPostStep`、`uiReturnKnifeStep`、`uiUnloadStep`、`uiResetLengthStep`。
+对应当前子步已发布在 `stStatus.uiClearLengthStep`、`uiClearTransferStep`、`uiClearPushStep`、`uiPostStep`、`uiReturnKnifeStep`、`uiUnloadStep`、`uiResetLengthStep`。
+**支线错误码基码**：P=4100、Q=4200、A=4300、B=4400、C=4500、初始化=4600、收尾总步=4700、自动主流程=4800、R=5200；
+具体码 = 基码 + 步号（例如 R 支线第 20 步超时为 5220）。R 用 5200 而不是 4900，是因为 4800 + 主步号最大到 4920，4900 段会和「某主步超时」撞码。
 每个步骤分配新的命令序号，只等待匹配本次序号的完成反馈。
 动作步骤默认超时 30 秒；正常 FeedWait 可一直等料。送料要求光电先离开再到位，避免上次残留到位信号直接触发切割。
 
@@ -409,7 +447,8 @@ fbHoming(Axis := Axis, Execute := xHomeReq);
 | 15 / 16 | 实体旋钮模式：0 手动 / 1 自动；远程启停授权 |
 | 17 / 18 | 真实设备接管掩码（第 i 位=设备 i 走真实轴）；安全来源 0 仿真 / 1 真实 / 2 调试旁路 |
 | 19 / 20 | 19 号已停用、恒写 0（原相对验证指示位，**位置保留**以免上位机帧偏移错位）；20 号=初始化拒绝原因（当前恒为 0，字段预留） |
-| 32..48 | 17 个设备的位置，有符号 INT，缩放 0.1 工程单位 |
+| 21 | 真实设备接管掩码高字：位 0 对应设备 17。低字只有 16 位，装不下 17..24（G9、D9 都在这里） |
+| 32..55 | 24 个设备的位置，有符号 INT，缩放 0.1 工程单位。1..17 的偏移与改造前一致，18..24 是新增段 |
 
 命令处理结果：0=接受，1=未授权远程启停，2=不支持命令，3=模式/状态/本地停止不允许，4=已停用（原相对验证禁止自动），5=配方不合法。
 **上位机不能只看 9 号字（xSimulation）**：混跑时它恒为 TRUE，必须结合 17 号掩码判断哪些编号已接实机。

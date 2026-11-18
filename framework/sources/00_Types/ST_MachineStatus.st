@@ -28,9 +28,11 @@ STRUCT
 	xAnyRealDevice : BOOL; (* 是否有任意设备由真实轴接管；TRUE 时安全源与状态发布走混跑逻辑。 *)
 	xSafetyBypassed : BOOL; (* 安全许可是否由两级软件旁路放行；仅调试期可为 TRUE。 *)
 	uiSafetySource : UINT; (* 安全许可来源：0 仿真源，1 真实源，2 调试旁路。 *)
-	wRealDeviceMask : WORD; (* 真实设备接管掩码，第 i 位置位表示设备 i 走真实轴；供上位机核对。 *)
+	wRealDeviceMask : WORD; (* 真实设备接管掩码低字：第 i 位置位表示设备 i 走真实轴，只覆盖设备 1..16；供上位机核对。 *)
 	uiInitReject : UINT; (* 初始化被拒绝的原因：0 未拒绝；回零已并入初始化流程，当前无拒绝分支，字段预留。 *)
 	xRealAxesHomed : BOOL; (* 所有已接管的真实轴都已完成回零；未接真实轴时为 TRUE。 *)
 	xRunState : BOOL; (* 运行态锁存：按启动置 TRUE，按停止、安全许可丢失或进故障清 FALSE；没有它无法区分"锁存未解除"和"按钮没接"。 *)
+	uiClearPushStep : UINT; (* 避让支线 R 当前步骤：10 等 G3 缩回，20 D9 侧推滑台退到避让位，1000 完成。 *)
+	wRealDeviceMaskHigh : WORD; (* 真实设备接管掩码高字：第 (i-16) 位置位表示设备 i 走真实轴，覆盖设备 17..24（含 G9、D9）。 *)
 END_STRUCT
 END_TYPE

@@ -2,10 +2,10 @@ FUNCTION_BLOCK FB_IOMap
 (* 模块说明：设备输出到物理 I/O 的唯一下沉点。真实气缸的阀电平在此写到 GVL_IO_Physical，
    同时仍维护逻辑输出数组供诊断观察。G2 三个侧挡阀在这里按料型逐路下沉。 *)
 VAR_INPUT
-    aCommand : ARRAY[1..17] OF ST_DeviceCommand; (* 最终设备命令，当前仅用于诊断，不直接驱动输出。 *)
-    aStatus : ARRAY[1..17] OF ST_DeviceStatus; (* 各设备的反馈数组 1..17，供判断忙、完成序号、故障和位置。 *)
-    aValveOut : ARRAY[1..17] OF BOOL; (* 设备管理器给出的阀电气电平 1..17，真实气缸在此下沉到物理点。 *)
-    aValveOutAux : ARRAY[1..17] OF BOOL; (* 第二个执行器的阀电气电平 1..17；G1 右压板在此下沉到物理点。 *)
+    aCommand : ARRAY[1..24] OF ST_DeviceCommand; (* 最终设备命令，当前仅用于诊断，不直接驱动输出。 *)
+    aStatus : ARRAY[1..24] OF ST_DeviceStatus; (* 各设备的反馈数组 1..24，供判断忙、完成序号、故障和位置。 *)
+    aValveOut : ARRAY[1..24] OF BOOL; (* 设备管理器给出的阀电气电平 1..24，真实气缸在此下沉到物理点。 *)
+    aValveOutAux : ARRAY[1..24] OF BOOL; (* 第二个执行器的阀电气电平 1..24；G1 右压板在此下沉到物理点。 *)
     aG2Valve : ARRAY[1..3] OF BOOL; (* G2 三个侧挡阀电气电平 1=300，2=450，3=600。 *)
     uiG2Band : UINT; (* G2 当前实际下降的料型带号 300/450/600；0 表示三缸全部提升。 *)
 END_VAR

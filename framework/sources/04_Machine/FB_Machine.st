@@ -7,7 +7,7 @@ VAR_INPUT
 	xRemoteRequest : BOOL; (* 远程新命令有效脉冲；无新帧时仅保留模式与连续选择。 *)
 	xAllowRemoteStartStop : BOOL; (* 本地工程配置授权远程启停，默认 FALSE；不授予改模式、初始化或复位权限，也不映射给上位机写。 *)
 	wRemoteSequence : WORD; (* 本次远程新命令序号，整机处理后写入确认状态。 *)
-	aManual : ARRAY[1..17] OF ST_ManualCommand; (* 各设备手动请求，索引 1..17；进入手动后先释放所有按钮再允许动作。 *)
+	aManual : ARRAY[1..24] OF ST_ManualCommand; (* 各设备手动请求，索引 1..24；进入手动后先释放所有按钮再允许动作。 *)
 	stRecipe : ST_Recipe; (* 待校验配方或上层传入的运行配方，字段含义见 ST_Recipe。 *)
 	stSim : ST_SimulationSettings; (* 软件仿真设置；设备管理器按设备索引读取卡住与故障注入。 *)
 	stReal : ST_RealDeviceSettings; (* 真实设备接管设置；逐台位决定哪些编号走真实轴。 *)
@@ -17,17 +17,17 @@ VAR_INPUT
 END_VAR
 VAR_OUTPUT
 	stStatus : ST_MachineStatus; (* 本模块对外发布的状态；字段含义见其数据类型。 *)
-	aDeviceStatus : ARRAY[1..17] OF ST_DeviceStatus; (* 设备管理器汇总反馈，索引 1..17；供工序判断及在线监控。 *)
-	aSelectedCommand : ARRAY[1..17] OF ST_DeviceCommand; (* 通过统一互锁后的最终设备请求，交设备管理器执行。 *)
-	aValveOut : ARRAY[1..17] OF BOOL; (* 各设备阀电气电平，索引同设备号；供物理映射层下沉到真实输出点。 *)
-	aValveOutAux : ARRAY[1..17] OF BOOL; (* 第二个执行器的阀电气电平，索引同设备号；当前只有 G1 双压板使用。 *)
+	aDeviceStatus : ARRAY[1..24] OF ST_DeviceStatus; (* 设备管理器汇总反馈，索引 1..24；供工序判断及在线监控。 *)
+	aSelectedCommand : ARRAY[1..24] OF ST_DeviceCommand; (* 通过统一互锁后的最终设备请求，交设备管理器执行。 *)
+	aValveOut : ARRAY[1..24] OF BOOL; (* 各设备阀电气电平，索引同设备号；供物理映射层下沉到真实输出点。 *)
+	aValveOutAux : ARRAY[1..24] OF BOOL; (* 第二个执行器的阀电气电平，索引同设备号；当前只有 G1 双压板使用。 *)
 	aG2Valve : ARRAY[1..3] OF BOOL; (* G2 三个侧挡阀电气电平 1=300，2=450，3=600；供物理映射层下沉。 *)
 	uiG2Band : UINT; (* G2 当前实际下降的料型带号 300/450/600；0 表示三缸全部提升。 *)
 END_VAR
 VAR
 	stCommand : ST_OperatorCommand; (* 本周期选择并合并后的整机命令；本地停止始终优先于远程。 *)
 	stActiveRecipe : ST_Recipe; (* 本次初始化/自动启动时采纳的配方快照，运行中不直接跟随参数区变化。 *)
-	aRequest : ARRAY[1..17] OF ST_DeviceCommand; (* 初始化/手动/自动产生的原始请求，每周期先清空，再交互锁筛选。 *)
+	aRequest : ARRAY[1..24] OF ST_DeviceCommand; (* 初始化/手动/自动产生的原始请求，每周期先清空，再交互锁筛选。 *)
 	stEmpty : ST_DeviceCommand; (* 默认全零设备命令，每周期用它清空原始请求，未被重新提出的动作自动取消。 *)
 	fbDevices : FB_DeviceManager; (* 统一设备管理器，每周期调用一次，汇总各设备反馈。 *)
 	fbManual : FB_ManualControl; (* 手动请求转换功能块，须处于手动并已释放全部按钮才使能。 *)
@@ -65,7 +65,7 @@ END_VAR
 FUNCTION_BLOCK FB_Machine
 (* 零、派生混跑标志：axRealDevice 全 FALSE 时 xAnyReal 为 FALSE，后续所有分支与改造前一致。 *)
 xAnyReal:=FALSE; dwRealMask:=0;
-FOR i:=1 TO 17 DO
+FOR i:=1 TO 24 DO
     IF stReal.axRealDevice[i] THEN
         xAnyReal:=TRUE;
         dwRealMask:=dwRealMask OR SHL(DWORD#1,i-1);
@@ -134,7 +134,7 @@ IF (xSimulation<>xLastSimulation) OR (dwRealMask<>dwLastRealMask) THEN
     stStatus.eState:=E_MachineState.Stopped; xInitialized:=FALSE;
 END_IF
 xLastSimulation:=xSimulation; dwLastRealMask:=dwRealMask;
-FOR i:=1 TO 17 DO
+FOR i:=1 TO 24 DO
     IF (udiFault=0) AND aDeviceStatus[i].xError THEN udiFault:=10000+INT_TO_UDINT(i); END_IF
     aRequest[i]:=stEmpty;
 END_FOR
@@ -157,7 +157,7 @@ IF xResetDevices THEN
     (* 复位时先按仍有效的故障注入判断原因，再清设备错误和整机锁存；原因未撤销不能复位。 *)
     udiFault:=0;
     udiInterlockFault:=0;
-    FOR i:=1 TO 17 DO IF stSim.axFault[i] THEN udiFault:=10000+INT_TO_UDINT(i); END_IF END_FOR
+    FOR i:=1 TO 24 DO IF stSim.axFault[i] THEN udiFault:=10000+INT_TO_UDINT(i); END_IF END_FOR
 END_IF
 fbAlarm(udiIncoming:=udiFault,xReset:=xResetDevices);
 IF (stStatus.eState=E_MachineState.Fault) AND (fbAlarm.udiLatched=0) AND xResetDevices THEN
@@ -242,16 +242,23 @@ fbPlant(xEnable:=xSimulation,stSettings:=stSim,aStatus:=aDeviceStatus,
 IF stStatus.eState=E_MachineState.Fault THEN xRunState:=FALSE; END_IF
 stStatus.eMode:=stCommand.eMode; stStatus.eAutoStep:=fbAuto.eStep;
 stStatus.xSimulation:=xSimulation; stStatus.xRealBackendAvailable:=xAnyReal;
-(* 对外掩码仍是 WORD，索引 17（第 16 位）不进这个字段；看真实接管请用 dwRealMask 内部量。 *)
+(* 对外掩码一个 WORD 只有 16 位，装不下索引 17..24（G9、D9 都在这一区间）。
+   低字仍放在原位置，高字（位 17..24）由 FB_ModbusInterface 另发一个字；看完整接管仍可用内部 dwRealMask。 *)
 stStatus.xAnyRealDevice:=xAnyReal; stStatus.wRealDeviceMask:=DWORD_TO_WORD(dwRealMask);
+stStatus.wRealDeviceMaskHigh:=DWORD_TO_WORD(SHR(dwRealMask,16));
 stStatus.xRunState:=xRunState;
 stStatus.xSafetyBypassed:=xSafetyBypassActive AND xAnyReal;
 stStatus.uiSafetySource:=uiSafetySource; stStatus.uiInitReject:=uiInitReject;
 stStatus.xRemoteStartStopAllowed:=xAllowRemoteStartStop;
 xAllHomed:=TRUE;
-FOR i:=1 TO 17 DO
-    (* D3 盘刀只做连续旋转、不做回零，不参与“全部真实轴已回零”判定，否则该状态永远为 FALSE。 *)
-    IF stReal.axRealDevice[i] AND (i<>3) AND (i<9) AND NOT aDeviceStatus[i].xHomed THEN xAllHomed:=FALSE; END_IF
+FOR i:=1 TO 24 DO
+    (* 只统计真正要回零的轴，逐个列出来比用 i<9 这类范围判断可靠：
+       D1 送料皮带靠点动/连续运行，从不回零；D3 盘刀只做连续旋转、不回零；
+       气缸和预留空位也不参与。早先用 (i<9) 当「是轴」的代理，把 D1 也算进去了，
+       结果这个状态位永远是 FALSE。 *)
+    IF stReal.axRealDevice[i]
+       AND ((i=2) OR (i=4) OR (i=5) OR (i=7) OR (i=8) OR (i=18))
+       AND NOT aDeviceStatus[i].xHomed THEN xAllHomed:=FALSE; END_IF
 END_FOR
 stStatus.xRealAxesHomed:=xAllHomed;
 stStatus.xInitialized:=xInitialized;
@@ -260,6 +267,7 @@ stStatus.xMaterialAtLength:=xMaterial; stStatus.xCycleComplete:=fbAuto.xDone;
 stStatus.udiAlarm:=fbAlarm.udiLatched; stStatus.uiBlockedDevice:=fbInterlocks.uiBlockedDevice;
 stStatus.uiManualReject:=fbManual.uiRejectDevice;
 stStatus.uiClearLengthStep:=fbAuto.uiClearLengthStep; stStatus.uiClearTransferStep:=fbAuto.uiClearTransferStep;
+stStatus.uiClearPushStep:=fbAuto.uiClearPushStep;
 stStatus.uiPostStep:=fbAuto.uiPostStep; stStatus.uiReturnKnifeStep:=fbAuto.uiReturnKnifeStep;
 stStatus.uiUnloadStep:=fbAuto.uiUnloadStep; stStatus.uiResetLengthStep:=fbAuto.uiResetLengthStep;
 stStatus.uiInitializeStep:=fbInitialize.uiStep; stStatus.uiActiveMaterialModel:=stActiveRecipe.uiMaterialModel;

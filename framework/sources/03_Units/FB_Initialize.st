@@ -6,8 +6,8 @@ VAR_INPUT
     stRecipe : ST_Recipe; (* 待校验配方或上层传入的运行配方，字段含义见 ST_Recipe。 *)
 END_VAR
 VAR_IN_OUT
-    aCommand : ARRAY[1..17] OF ST_DeviceCommand; (* 统一设备请求数组 1..17；子流程写请求，设备管理器执行。 *)
-    aStatus : ARRAY[1..17] OF ST_DeviceStatus; (* 各设备的反馈数组 1..17，供判断忙、完成序号、故障和位置。 *)
+    aCommand : ARRAY[1..24] OF ST_DeviceCommand; (* 统一设备请求数组 1..24；子流程写请求，设备管理器执行。 *)
+    aStatus : ARRAY[1..24] OF ST_DeviceStatus; (* 各设备的反馈数组 1..24，供判断忙、完成序号、故障和位置。 *)
     udiCounter : UDINT; (* 全机共享的动作序号计数器，通过引用传递；由 F_NextID 分配，0 不使用。 *)
 END_VAR
 VAR_OUTPUT
@@ -50,24 +50,31 @@ IF F_Done(aStatus[10], udiToken) AND F_Done(aStatus[11], udiToken) AND F_Done(aS
        单独一步是为了让 D5 先确定在低位，随后的 D4 回零行程才安全。 *)
 aCommand[5] := F_Command(E_DeviceAction.Home, udiToken, 0.0, 0.0);
 IF F_Done(aStatus[5], udiToken) THEN uiStep := 28; END_IF;
-28: (* 初始化 28：回零 D2 走刀、D4 定长左右、D8 平台旋转。
-       这三个轴都必须在绝对定位之前回零，否则定位报 2002 且「全部轴已回零」永远为假。
+28: (* 初始化 28：回零 D2 走刀、D4 定长左右、D8 平台旋转、D9 侧推滑台。
+       这几个轴都必须在绝对定位之前回零，否则定位报 2002 且「全部轴已回零」永远为假。
+       D9 的回零方式与原点信号来自轴配置（CmpHCMotion.MC_Homing），程序里不额外接传感器。
        D3 盘刀是连续旋转主轴，自动流程只下发 Run 不定位，因此不参与回零，也不占本步完成条件。 *)
 aCommand[2] := F_Command(E_DeviceAction.Home, udiToken, 0.0, 0.0);
 aCommand[4] := F_Command(E_DeviceAction.Home, udiToken, 0.0, 0.0);
 aCommand[8] := F_Command(E_DeviceAction.Home, udiToken, 0.0, 0.0);
-IF F_Done(aStatus[2], udiToken) AND F_Done(aStatus[4], udiToken) AND F_Done(aStatus[8], udiToken) THEN uiStep := 30; END_IF;
+aCommand[18] := F_Command(E_DeviceAction.Home, udiToken, 0.0, 0.0);
+IF F_Done(aStatus[2], udiToken) AND F_Done(aStatus[4], udiToken) AND F_Done(aStatus[8], udiToken)
+   AND F_Done(aStatus[18], udiToken) THEN uiStep := 30; END_IF;
 30: (* 初始化 30：确认 D5 在零位。回零坐标本来就是 0 时这一步是空走；
        D4 横移前必须在低位，所以这一步不能和下一步合并。 *)
 aCommand[5] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrLengthDown, stRecipe.lrLengthLiftVelocity);
 IF F_Done(aStatus[5], udiToken) THEN uiStep := 35; END_IF;
-35: (* 初始化 35：D2/D4/D7/D8 移至初始坐标；D4 此时可以安全横移。
+35: (* 初始化 35：D2/D4/D7/D8/D9 移至初始坐标；D4 此时可以安全横移。
+       D9 在回零后直接站到等待位 lrSidePushWait，和 D4 一样「先回零再到岗」；
+       它此时能动的提前条件是第 10 步 G1 已抬、第 20 步 G3 已松，互锁自然放行。
        D5 在第 30 步已确认停在零位，本步不动它，完成即结束：再来一次 F_At 只会重复确认已知状态。 *)
 aCommand[2] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrCutHome, stRecipe.lrPositionVelocity);
 aCommand[4] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrLengthPosition, stRecipe.lrLengthVelocity);
 aCommand[7] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrGripperHome, stRecipe.lrPositionVelocity);
 aCommand[8] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
-IF F_Done(aStatus[2], udiToken) AND F_Done(aStatus[4], udiToken) AND F_Done(aStatus[7], udiToken) AND F_Done(aStatus[8], udiToken) THEN uiStep := 1000; END_IF;
+aCommand[18] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrSidePushWait, stRecipe.lrSidePushVelocity);
+IF F_Done(aStatus[2], udiToken) AND F_Done(aStatus[4], udiToken) AND F_Done(aStatus[7], udiToken)
+   AND F_Done(aStatus[8], udiToken) AND F_Done(aStatus[18], udiToken) THEN uiStep := 1000; END_IF;
 1000: (* 本支线完成，保持至 xExecute 撤销。 *) ;
 ELSE xError := TRUE; udiErrorID := 4600;
 END_CASE;

@@ -7,8 +7,8 @@ VAR_INPUT
     stRecipe : ST_Recipe; (* 待校验配方或上层传入的运行配方，字段含义见 ST_Recipe。 *)
 END_VAR
 VAR_IN_OUT
-    aCommand : ARRAY[1..17] OF ST_DeviceCommand; (* 统一设备请求数组 1..17；子流程写请求，设备管理器执行。 *)
-    aStatus : ARRAY[1..17] OF ST_DeviceStatus; (* 各设备的反馈数组 1..17，供判断忙、完成序号、故障和位置。 *)
+    aCommand : ARRAY[1..24] OF ST_DeviceCommand; (* 统一设备请求数组 1..24；子流程写请求，设备管理器执行。 *)
+    aStatus : ARRAY[1..24] OF ST_DeviceStatus; (* 各设备的反馈数组 1..24，供判断忙、完成序号、故障和位置。 *)
     udiCounter : UDINT; (* 全机共享的动作序号计数器，通过引用传递；由 F_NextID 分配，0 不使用。 *)
 END_VAR
 VAR_OUTPUT
@@ -18,7 +18,8 @@ VAR_OUTPUT
     udiErrorID : UDINT; (* 非法主步骤为 4800；主步超时为 4800+步号；步骤守护失败为 4800+步号+1，见下方守护表；支线错误则向上传递。 *)
     uiClearLengthStep : UINT; (* 避让支线 P 的当前步骤：10 D5 降到零位，20 D4 移到避让位，30 D5 抬到高点，1000 完成。 *)
     uiClearTransferStep : UINT; (* 避让支线 Q 当前步骤：10 降 G4，20 松 G3，30 降 G2，1000 完成。 *)
-    uiPostStep : UINT; (* 收尾总步骤：10 抬刀，20 抬压，30 等回刀与机械手，40 定长复位，1000 结束。 *)
+    uiClearPushStep : UINT; (* 避让支线 R 当前步骤：10 等 G3 缩回，20 D9 退到避让位，1000 完成。 *)
+    uiPostStep : UINT; (* 收尾总步骤：10 抬刀，20 抬压，30 等回刀与机械手，40 定长复位与侧推回等待位，1000 结束。 *)
     uiReturnKnifeStep : UINT; (* 收尾支线 A：10 喷油，20 D2 回刀，1000 完成。 *)
     uiUnloadStep : UINT; (* 机械手移料支线 B 步骤，10..110 每步加 10，1000 完成；详见 FB_Unload。 *)
     uiResetLengthStep : UINT; (* 收尾支线 C：10 D5 降到零位，20 D4 回工作位，30 确认零位，1000 完成。 *)
@@ -34,7 +35,7 @@ VAR
     tonStep : TON; (* 步骤超时定时器；进入新步骤时复位，超时错误码由模块及当前步号组成。 *)
     tStepLimit : TIME; (* 本扫描用的步骤超时值：切割步取 tCutTimeout，其余取 tStepTimeout。 *)
     xGuardOK : BOOL; (* 步骤守护判据：当前步依赖的前提是否仍满足，FALSE 时立即报错退出，不等步超时。 *)
-    fbClear : FB_ClearanceUnit; (* 切割前两路并行避让流程。 *)
+    fbClear : FB_ClearanceUnit; (* 切割前三路并行避让流程。 *)
     fbPost : FB_PostCut; (* 切割后抬刀、抬压及三路收尾流程。 *)
 END_VAR
 FUNCTION_BLOCK FB_AutoCycle
@@ -161,5 +162,6 @@ fbPost(xExecute:=xRun AND (eStep=E_AutoStep.PostCut),stRecipe:=stRecipe,aCommand
 IF fbClear.xError OR fbPost.xError THEN xError:=TRUE; udiErrorID:=MAX(fbClear.udiErrorID,fbPost.udiErrorID); END_IF
 IF xError THEN eStep:=E_AutoStep.Fault; END_IF
 uiClearLengthStep:=fbClear.uiLengthStep; uiClearTransferStep:=fbClear.uiTransferStep;
+uiClearPushStep:=fbClear.uiPushStep;
 uiPostStep:=fbPost.uiStep; uiReturnKnifeStep:=fbPost.uiKnifeStep;
 uiUnloadStep:=fbPost.uiUnloadStep; uiResetLengthStep:=fbPost.uiLengthStep;

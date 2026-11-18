@@ -3,7 +3,7 @@ FUNCTION_BLOCK FB_SimPlant
 VAR_INPUT
     xEnable : BOOL; (* 本功能使能，电平有效；失能时不接受新的动作请求。 *)
     stSettings : ST_SimulationSettings; (* 软件仿真参数，含来料方式和异常注入。 *)
-    aStatus : ARRAY[1..17] OF ST_DeviceStatus; (* 各设备的反馈数组 1..17，供判断忙、完成序号、故障和位置。 *)
+    aStatus : ARRAY[1..24] OF ST_DeviceStatus; (* 各设备的反馈数组 1..24，供判断忙、完成序号、故障和位置。 *)
     (* 定长上下轴的零位坐标。真实轴是毫米坐标，不能再写死 1.0；由调用方传配方里的 lrLengthDown。 *)
     lrLengthDownPos : LREAL := 0.0;
 END_VAR

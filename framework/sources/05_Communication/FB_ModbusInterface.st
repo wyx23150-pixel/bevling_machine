@@ -3,7 +3,7 @@ FUNCTION_BLOCK FB_ModbusInterface
 VAR_INPUT
     xEnable : BOOL; (* 通信解析许可；首次使能只记录现有序号，防止重放旧命令。 *)
     stStatus : ST_MachineStatus; (* 本模块对外发布的状态；字段含义见其数据类型。 *)
-    aStatus : ARRAY[1..17] OF ST_DeviceStatus; (* 各设备的反馈数组 1..17，供判断忙、完成序号、故障和位置。 *)
+    aStatus : ARRAY[1..24] OF ST_DeviceStatus; (* 各设备的反馈数组 1..24，供判断忙、完成序号、故障和位置。 *)
 END_VAR
 VAR_IN_OUT
     awRx : ARRAY[0..31] OF WORD; (* v2 接收字：0=版本2，1=序号，2=命令2启动/3停止；3/4 保留且必须为0，不接受模式写入。 *)
@@ -69,5 +69,8 @@ awTx[16]:=BOOL_TO_WORD(stStatus.xRemoteStartStopAllowed);
 awTx[17]:=stStatus.wRealDeviceMask; awTx[18]:=UINT_TO_WORD(stStatus.uiSafetySource);
 (* 19 号字位置保留恒写 0：相对验证功能已整体移除，但帧内偏移不能变，否则上位机全部错位。 *)
 awTx[19]:=0; awTx[20]:=UINT_TO_WORD(stStatus.uiInitReject);
-(* awTx[32..48]：设备 1..17 位置，按 0.1 工程单位缩放，解读为有符号 INT。 *)
-FOR i:=1 TO 17 DO awTx[31+i]:=INT_TO_WORD(LREAL_TO_INT(aStatus[i].lrPosition*10.0)); END_FOR
+(* 21=真实设备接管掩码高字：低字只有 16 位，17 号（G9）和 18 号（D9）落在这里，位 0 对应设备 17。 *)
+awTx[21]:=stStatus.wRealDeviceMaskHigh;
+(* awTx[32..55]：设备 1..24 位置，按 0.1 工程单位缩放，解读为有符号 INT。
+   1..17 的偏移与改造前完全一致，18..24 是新增段；末尾的空位仍在 0..127 之内。 *)
+FOR i:=1 TO 24 DO awTx[31+i]:=INT_TO_WORD(LREAL_TO_INT(aStatus[i].lrPosition*10.0)); END_FOR

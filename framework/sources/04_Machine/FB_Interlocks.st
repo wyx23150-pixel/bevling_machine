@@ -6,11 +6,11 @@ VAR_INPUT
 	stRecipe : ST_Recipe; (* 待校验配方或上层传入的运行配方，字段含义见 ST_Recipe。 *)
 	stReal : ST_RealDeviceSettings; (* 真实设备接管设置；预留输入，当前手动已默认不查互锁，判定未使用。 *)
     tViolationDelay : TIME := T#200MS; (* 机构违规确认时间；连续保持这么久才认定，避免过渡瞬间误报。 *)
-	aRequest : ARRAY[1..17] OF ST_DeviceCommand; (* 初始化/手动/自动产生的原始请求，每周期先清空，再交互锁筛选。 *)
-	aStatus : ARRAY[1..17] OF ST_DeviceStatus; (* 各设备的反馈数组 1..17，供判断忙、完成序号、故障和位置。 *)
+	aRequest : ARRAY[1..24] OF ST_DeviceCommand; (* 初始化/手动/自动产生的原始请求，每周期先清空，再交互锁筛选。 *)
+	aStatus : ARRAY[1..24] OF ST_DeviceStatus; (* 各设备的反馈数组 1..24，供判断忙、完成序号、故障和位置。 *)
 END_VAR
 VAR_OUTPUT
-	aCommand : ARRAY[1..17] OF ST_DeviceCommand; (* 统一设备请求数组 1..17；子流程写请求，设备管理器执行。 *)
+	aCommand : ARRAY[1..24] OF ST_DeviceCommand; (* 统一设备请求数组 1..24；子流程写请求，设备管理器执行。 *)
 	uiBlockedDevice : UINT; (* 本扫描最后一个被互锁阻挡的设备索引；0 表示无阻挡，可结合设备状态排查。 *)
     xViolated : BOOL; (* 机构互锁违规已确认：总许可通过、但机构条件不满足，且持续超过确认时间。 *)
     uiViolatedDevice : UINT; (* 确认违规的设备索引；0 表示无。 *)
@@ -34,7 +34,7 @@ uiBlockedDevice:=0;
     uiStructDevice:=UINT#0;
 xKnifeUp:=F_At(aStatus[17],0.0); xPressUp:=F_At(aStatus[9],0.0);
 xClampOpen:=F_At(aStatus[16],0.0);
-FOR i:=1 TO 17 DO
+FOR i:=1 TO 24 DO
     aCommand[i]:=aRequest[i];
     xPermitOK:=xPermit AND (i<>6);
     xAllowed:=xPermitOK;
@@ -82,6 +82,18 @@ FOR i:=1 TO 17 DO
                 xAllowed:=xAllowed AND F_At(aStatus[15],1.0) AND F_At(aStatus[16],1.0);
             ELSE xAllowed:=xAllowed AND F_At(aStatus[15],1.0) AND xClampOpen;
             END_IF
+        (* G3 侧推：只在「伸出」时判前提。缩回任何时候都放行，
+           否则初始化第 20 步给 G3 发 0 会被自己这条互锁拦住。 *)
+        11:
+            IF aRequest[i].lrTarget>0.5 THEN
+                (* 侧推必须先等压紧气缸抬起。压着料还去侧推就是别着料硬顶。 *)
+                xAllowed:=xAllowed AND xPressUp;
+                (* 气缸和滑台装在同一套机构上：滑台不在等待位时伸出，推的是空气，或者直接顶到别的东西。 *)
+                xAllowed:=xAllowed AND F_At(aStatus[18],stRecipe.lrSidePushWait);
+            END_IF
+        (* D9 侧推滑台：动之前气缸必须先缩回、压紧气缸必须先抬起，否则就是拖着伸出的气缸走。 *)
+        18:
+            xAllowed:=xAllowed AND F_At(aStatus[11],0.0) AND xPressUp;
         END_CASE
     END_IF
     (* 互锁不满足则用 Stop 覆盖该设备请求；记录最后一个被阻挡编号，便于排查。 *)
