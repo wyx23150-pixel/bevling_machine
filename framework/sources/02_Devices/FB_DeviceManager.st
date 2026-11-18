@@ -45,7 +45,7 @@ IF NOT xBooted THEN
 	aConfig[1].eKind := E_DeviceKind.Axis;
 	aConfig[2].eKind := E_DeviceKind.Axis;
 	aConfig[3].eKind := E_DeviceKind.Motor;
-	(* D4 定长左右、D5 定长上下都是真实轴，坐标单位 mm：D5 的 0 是零位/检测位，50 是机械手避让高点。 *)
+	(* D4 定长左右、D5 定长上下都是真实轴，坐标单位 mm：D5 的 0 是零位/检测位，100 是机械手避让高点。 *)
 	aConfig[4].eKind := E_DeviceKind.Axis;
 	aConfig[5].eKind := E_DeviceKind.Axis;
 	aConfig[7].eKind := E_DeviceKind.Axis;
@@ -66,22 +66,24 @@ IF NOT xBooted THEN
 	aConfig[2].lrMaxVelocity := 300.0;
 	aConfig[2].lrMaxAcceleration := 500.0;
 	aConfig[2].lrMaxDeceleration := 500.0;
-	(* D4 定长左右：自动速度 100mm/s，行程 100..1000mm；上限留到 1100 免得避让点卡在软限位边界。
-	   加速度取 300，100mm/s 约 0.33 秒到速；太重可下调。 *)
-	aConfig[4].lrMaxVelocity := 100.0;
+	(* D4 定长左右：自动速度 150mm/s，行程 300..1000mm；上限留到 1100 免得避让点卡在软限位边界。
+	   lrMaxVelocity 放到 300 是给配方留余量（配方校验上限同步放到 300），否则请求速度会被削到 100。
+	   加速度取 300，150mm/s 约 0.5 秒到速；太重可下调。 *)
+	aConfig[4].lrMaxVelocity := 300.0;
 	aConfig[4].lrMaxPosition := 1100.0;
 	aConfig[4].lrMaxAcceleration := 300.0;
 	aConfig[4].lrMaxDeceleration := 300.0;
-	(* D5 定长上下：自动速度 50mm/s，行程 0..50mm；上限压到 50 防止配方误填冲过头。 *)
+	(* D5 定长上下：自动速度 15mm/s，行程 0..100mm；上限压到 50 防止配方误填冲过头。 *)
 	aConfig[5].lrMaxVelocity := 50.0;
 	aConfig[5].lrMaxAcceleration := 300.0;
 	aConfig[5].lrMaxDeceleration := 300.0;
-	(* D9 侧推滑台：等待位 300、避让位 700，软限位 0..800 两端各留 100 余量；
+	(* D9 侧推滑台：等待位 300、避让位 400。实机行程只有约 470mm，原位写的软限位 800
+	   会让 700 的避让位直接撞限位传感器硬停，所以 lrMaxPosition 收到 470（软限位是最后一道机械保护）。
 	   速度按配方 150mm/s，加速度取 300（与 D4 一致，150mm/s 约 0.5 秒到速）。
-	   未标定前不要把 lrMaxPosition 放大：这是个伺服轴，软限位是最后一道机械保护。 *)
+	   以后要放大行程必须先确认机械行程，不要只改配方值。 *)
 	aConfig[18].lrMaxVelocity := 150.0;
 	aConfig[18].lrMinPosition := 0.0;
-	aConfig[18].lrMaxPosition := 800.0;
+	aConfig[18].lrMaxPosition := 470.0;
 	aConfig[18].lrMaxAcceleration := 300.0;
 	aConfig[18].lrMaxDeceleration := 300.0;
 	xBooted := TRUE;

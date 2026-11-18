@@ -160,7 +160,7 @@
 | 15 | G7 | 机械手升降；0=下降，1=提升 |
 | 16 | G8 | 机械手夹爪；0=打开，1=夹紧 |
 | 17 | G9 | 盘刀升降；0=提升，1=下降 |
-| 18 | D9 | 侧推滑台电机；300=等待位（送料与侧推时停这里），700=避让位（推完退这里） |
+| 18 | D9 | 侧推滑台电机；300=等待位（送料与侧推时停这里），400=避让位（推完退这里） |
 | 19–24 | — | 预留空位，`aConfig.eKind` 保持 `Unused`，不参与流程、仿真调度与回零统计 |
 
 `GVL_DeviceIds` 提供对应常量。G2 的三个逻辑继电器需求在 `GVL_IO.axG2RelayDemand[1..3]`，对应 300、400、600 料型，当前均未绑定实际输出。
@@ -176,10 +176,10 @@
 | D1 送料皮带 | `songliao`，`ASDA_B3_E_CoE_Drive_3` 从站；按定位轴建模，只收 `Run` / `Jog` |
 | D2 切割走刀 | `qiege`，汇川 SV660N，`ASDA_B3_E_CoE_Drive_1` 从站 |
 | D3 盘刀旋转 | `pandao`，汇川 SV660N，`ASDA_B3_E_CoE_Drive_2` 从站；**只收 `Run` 不收定位，不参与回零** |
-| D4 定长左右 | `dingchang_zuoyou`，步进 `HD3_EL` 从站；工作位 100mm，避让位 1000mm |
-| D5 定长上下 | `dingchang_shangxia`，步进 `DM3B_EC542` 从站；零位 0mm，机械手避让高点 50mm |
+| D4 定长左右 | `dingchang_zuoyou`，步进 `HD3_EL` 从站；工作位 300mm，避让位 1000mm，速度 150mm/s（轴上限 300） |
+| D5 定长上下 | `dingchang_shangxia`，步进 `DM3B_EC542` 从站；零位 0mm，机械手避让高点 100mm，速度 15mm/s |
 | D8 平台旋转 | `xuanzhuan`，台达 ASDA-B3-E，`ASDA_B3_E_CoE_Drive` 从站 |
-| D9 侧推滑台 | `cetui`，台达 ASDA-B3-E，`ASDA_B3_E_CoE_Drive_4` 从站；等待位 300mm，避让位 700mm，软限位 0–800mm，速度 150mm/s |
+| D9 侧推滑台 | `cetui`，台达 ASDA-B3-E，`ASDA_B3_E_CoE_Drive_4` 从站；等待位 300mm，避让位 400mm，软限位 0–470mm（实机行程约 470mm），速度 150mm/s |
 | 其余 11 台 | 继续 `FB_SimDevice` / `FB_Axis` / `FB_Motor` / `FB_Cylinder` / `FB_Valve` / `FB_RealSensor`(D6) |
 | 设置入口 | `GVL_RealDevice.stSettings`（类型 `ST_RealDeviceSettings`） |
 | 适配功能块 | `FB_RealAxis`，每个真实轴一个实例，在 `FB_DeviceManager` 中无条件调用 |
@@ -223,7 +223,7 @@
 | **25** | **D5 单独回零**，回零即落到零位；初始化全程不抬升 |
 | **28** | **D2 / D4 / D8 / D9 执行 `MC_Homing`** |
 | 30 | 确认 D5 在零位（回零坐标是 0 时为空走） |
-| 35 | D2 / D4 / D7 / D8 / D9 绝对定位到配方坐标（D4 → 100mm，D9 → 300mm 等待位），完成即结束 |
+| 35 | D2 / D4 / D7 / D8 / D9 绝对定位到配方坐标（D4 → 300mm，D9 → 300mm 等待位），完成即结束 |
 
 > 第 35 步之后原本还有一个「确认 D5 仍在零位」的第 40 步，2026-11-18 删掉了：第 30 步已经用 `F_Done` 确认过 D5 到位，第 35 步不发任何 D5 命令，再查一遍 `F_At` 只是重复确认已知状态。送料等料那一步本来就会判 `F_At(aStatus[5], lrLengthDown)`，那才是真正起作用的那次检查。
 
@@ -272,12 +272,12 @@ fbHoming(Axis := Axis, Execute := xHomeReq);
 
 | 配方字段 | 默认 | 含义 |
 |---|---|---|
-| `lrLengthPosition` | 100 mm | D4 工作位，料到位就在这里被光电检测到 |
+| `lrLengthPosition` | 300 mm | D4 工作位，料到位就在这里被光电检测到 |
 | `lrLengthClear` | 1000 mm | D4 避让位，切割前后退到这里 |
 | `lrLengthDown` | 0 mm | D5 零位／检测位 |
-| `lrLengthUp` | 50 mm | D5 机械手避让高点 |
-| `lrLengthVelocity` | 100 mm/s | D4 自动速度 |
-| `lrLengthLiftVelocity` | 50 mm/s | D5 自动速度 |
+| `lrLengthUp` | 100 mm | D5 机械手避让高点 |
+| `lrLengthVelocity` | 150 mm/s | D4 自动速度（配方校验上限 300，与 `aConfig[4].lrMaxVelocity` 同步） |
+| `lrLengthLiftVelocity` | 15 mm/s | D5 自动速度 |
 
 ### 侧推滑台（D9，2026-11-18 接入）
 
@@ -286,15 +286,17 @@ fbHoming(Axis := Axis, Execute := xHomeReq);
 | 配方字段 | 默认 | 含义 |
 |---|---|---|
 | `lrSidePushWait` | 300 mm | 等待位。送料和 G3 伸出时停在这里 |
-| `lrSidePushClear` | 700 mm | 避让位。G3 缩回后滑台退到这里，让开旋转与切割 |
-| `lrSidePushVelocity` | 150 mm/s | 定位速度；400mm 行程约 3.5 秒 |
+| `lrSidePushClear` | 400 mm | 避让位。G3 缩回后滑台退到这里，让开旋转与切割 |
+| `lrSidePushVelocity` | 150 mm/s | 定位速度；100mm 行程约 0.7 秒 |
 
-软限位 0–800mm、加速度 300 mm/s² 写在 `FB_DeviceManager` 的 `aConfig[18]`。
+软限位 0–470mm、加速度 300 mm/s² 写在 `FB_DeviceManager` 的 `aConfig[18]`。**滑台实际行程只有约 470mm**，
+早期按 800 写的软限位和 700 的避让位会让滑台直接撞限位传感器硬停（自动流程因此在避让段超时报 4840），
+所以避让位改成 400、软限位收到 470。以后要放大行程，先确认机械行程，再同时改这两处。
 
 **动作规则**
 
 1. **初始化时和 D4 一样**：第 28 步回零，第 35 步到等待位 300。回零走 `MC_Homing`，方式与原点信号取自轴配置。
-2. **只在这一轮切割的避让段退到 700**（`FB_ClearPush` 第 20 步），收尾第 40 步回 300。
+2. **只在这一轮切割的避让段退到 400**（`FB_ClearPush` 第 20 步），收尾第 40 步回 300。
    所以 Ready 状态下滑台一定在等待位，下一轮可以直接送料。
 3. **G3 伸出与滑台移动互为前提**：G3 伸出要求滑台在 300 且 G1 未下压；滑台移动要求 G3 已缩回且 G1 未下压。
    缩回的 G3 任何时候都放行。
@@ -304,7 +306,7 @@ fbHoming(Axis := Axis, Execute := xHomeReq);
 
 1. **左右横移前，上下必须先在零位**。部分位置抬起状态高度不够，会撞。
    `FB_Interlocks` 里 `4:` 用 `F_At(aStatus[5], lrLengthDown)` 守住这条。
-2. **抬起 50mm 只为给机械手让位**，不给切割让位。切割时 D5 保持抬起，G9 下刀前置检查 `F_At(aStatus[5], lrLengthUp)`。
+2. **抬起 100mm 只为给机械手让位**，不给切割让位。切割时 D5 保持抬起，G9 下刀前置检查 `F_At(aStatus[5], lrLengthUp)`。
 3. **定长复位必须等机械手完全退开**才做，所以 `FB_PostCut` 里它是第 40 步，不再和第 30 步的机械手并行。
 4. **侧推气缸 G3 与侧推滑台 D9 是一套机构**：气缸装在电机滑台上。所以互锁是双向的——
    G3 伸出要求「G1 未下压 + D9 在等待位 300」，D9 移动要求「G3 已缩回 + G1 未下压」。
@@ -314,12 +316,12 @@ fbHoming(Axis := Axis, Execute := xHomeReq);
 
 | 阶段 | 模块 | 动作 |
 |---|---|---|
-| 初始化 | `FB_Initialize` 10→20→25→28→30→35 | 摆姿态 → D5 回零落零位 → 其余轴回零 → 确认零位 → D4 到 100、D9 到 300 |
+| 初始化 | `FB_Initialize` 10→20→25→28→30→35 | 摆姿态 → D5 回零落零位 → 其余轴回零 → 确认零位 → D4 到 300、D9 到 300 |
 | 送料等料 | `FB_AutoCycle.FeedWait` | D1 运行；D5 必须在零位才认料到位；D9 停在 300 |
 | 侧推 | `FB_AutoCycle.Push` | G3 伸出推一下（前提：G1 未下压、D9 在 300） |
-| 切割前避让 | `FB_ClearLength` 10→20→30 ∥ `FB_ClearTransfer` 10→20→30 ∥ `FB_ClearPush` 10→20 | P：D5 → 0 → D4 → 1000 → D5 → 50；Q：G4 降 → G3 松 → G2 降；R：等 G3 松到位 → D9 → 700 |
-| 切割 | `FB_AutoCycle.Cutting` | D5 保持 50，机械手不受挡，D9 停在 700 |
-| 收尾复位 | `FB_PostCut` 30→40，`FB_ResetLength` 10→20→30 | 等回刀+机械手 → D5 → 0 → D4 → 100 → 确认；同时 D9 → 300 |
+| 切割前避让 | `FB_ClearLength` 10→20→30 ∥ `FB_ClearTransfer` 10→20→30 ∥ `FB_ClearPush` 10→20 | P：D5 → 0 → D4 → 1000 → D5 → 100；Q：G4 降 → G3 松 → G2 降；R：等 G3 松到位 → D9 → 400 |
+| 切割 | `FB_AutoCycle.Cutting` | D5 保持 100，机械手不受挡，D9 停在 400 |
+| 收尾复位 | `FB_PostCut` 30→40，`FB_ResetLength` 10→20→30 | 等回刀+机械手 → D5 → 0 → D4 → 300 → 确认；同时 D9 → 300 |
 
 速度上限在同一处配置：`FB_DeviceManager` 里 `aConfig[4].lrMaxVelocity := 100`、`aConfig[5].lrMaxVelocity := 50`、`aConfig[18].lrMaxVelocity := 150`，加减速都取 300 mm/s²。900mm 横移约 9 秒，两段（避让 + 复位）合计约 18 秒/循环。D9 走 400mm 约 3.5 秒，P 支线要 9 秒，所以 R 支线并行跑不增加节拍。
 
@@ -391,8 +393,8 @@ fbHoming(Axis := Axis, Execute := xHomeReq);
 三路移开（并行）：
 - P：定长上升 D5 → 定长移开 D4；
 - Q：流利条下降 G4 → 解除侧推 G3 → 侧挡下降 G2；
-- R：等 G3 缩回到位 → 侧推滑台 D9 退到 700。R 之所以要等 G3，是因为两者装在同一套机构上，
-  拖着伸出的气缸走滑台就是硬撞；而 D9 走 400mm 只要 3.5 秒，比 P 的 9 秒短，所以并行不增加节拍。
+- R：等 G3 缩回到位 → 侧推滑台 D9 退到 400。R 之所以要等 G3，是因为两者装在同一套机构上，
+  拖着伸出的气缸走滑台就是硬撞；而 D9 走 100mm 只要 0.7 秒，比 P 的横移短，所以并行不增加节拍。
 
 三路收尾：
 

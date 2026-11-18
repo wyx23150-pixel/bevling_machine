@@ -13,8 +13,8 @@
    1     D1    送料皮带/输送轴     Axis       已接       songliao   点动/连续运行
    2     D2    切割走刀/回刀轴     Axis       已接       qiege      -
    3     D3    盘刀旋转电机        Axis       已接       pandao     按线性模式配置
-   4     D4    定长左右轴          Axis       已接       dingchang_zuoyou  100=工作位，1000=避让位；横移前 D5 必须在零位
-   5     D5    定长上下轴          Axis       已接       dingchang_shangxia 0=零位/检测位，50=机械手避让高点
+   4     D4    定长左右轴          Axis       已接       dingchang_zuoyou  300=工作位，1000=避让位；横移前 D5 必须在零位
+   5     D5    定长上下轴          Axis       已接       dingchang_shangxia 0=零位/检测位，100=机械手避让高点
    6     D6    定长光电            Sensor     已接       xDiMaterialLength 只读；TRUE=有料，遮挡即到位
    7     D7    机械手平移          Axis       仿真       -
    8     D8    平台旋转轴          Axis       已接       xuanzhuan  台达 ASDA-B3-E
@@ -27,7 +27,7 @@
    15    G7    机械手升降          Cylinder   仿真       -          0=下降，1=提升
    16    G8    机械手夹爪          Cylinder   仿真       -          0=打开，1=夹紧
    17    G9    盘刀升降            Cylinder   已接       xDoG9Valve 0=提升，1=下降进刀
-   18    D9    侧推滑台电机        Axis       已接       cetui      300=等待位，700=避让位；与 G3 装在同一滑台上
+   18    D9    侧推滑台电机        Axis       已接       cetui      300=等待位，400=避让位；与 G3 装在同一滑台上
    19-24 -     预留空位            Unused     -          -          不参与流程、仿真与回零统计
 
    报警码换算：整机报警 = 10000 + 索引。
@@ -40,8 +40,8 @@ VAR_GLOBAL CONSTANT
     D1_Belt : UINT := 1; (* D1 送料皮带电机，设备数组索引 1。 *)
     D2_CutFeed : UINT := 2; (* D2 切割走刀/回刀轴，设备数组索引 2。 *)
     D3_Spindle : UINT := 3; (* D3 盘刀旋转电机，设备数组索引 3。 *)
-    D4_LengthMove : UINT := 4; (* D4 定长左右轴，mm；100=工作位，1000=避让位，索引 4。 *)
-    D5_LengthLift : UINT := 5; (* D5 定长上下轴，mm；0=零位/检测位，50=机械手避让高点，索引 5。 *)
+    D4_LengthMove : UINT := 4; (* D4 定长左右轴，mm；300=工作位，1000=避让位，索引 4。 *)
+    D5_LengthLift : UINT := 5; (* D5 定长上下轴，mm；0=零位/检测位，100=机械手避让高点，索引 5。 *)
     D6_LengthSensor : UINT := 6; (* D6 定长光电（只读传感器），TRUE=有料，索引 6。 *)
     D7_GripperMove : UINT := 7; (* D7 机械手平移，索引 7。 *)
     D8_Rotate : UINT := 8; (* D8 平台旋转轴，设备数组索引 8。 *)
@@ -60,5 +60,5 @@ VAR_GLOBAL CONSTANT
     G8_GripperClamp : UINT := 16; (* G8 机械手夹爪，0 打开，1 夹紧，索引 16。 *)
     G9_KnifeLift : UINT := 17; (* G9 盘刀升降，0 提升，1 下降，索引 17。 *)
     (* D9 起 D 编号超出现有的 1..8 段，换成「D 编号 + 9 = 索引」：D9 -> 18。 *)
-    D9_SidePush : UINT := 18; (* D9 侧推滑台电机，mm；300=等待位，700=避让位，索引 18。 *)
+    D9_SidePush : UINT := 18; (* D9 侧推滑台电机，mm；300=等待位，400=避让位，索引 18。 *)
 END_VAR
