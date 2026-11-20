@@ -29,7 +29,24 @@ F_RecipeValid := ((stRecipe.uiMaterialModel = 300) OR
     AND (stRecipe.lrLengthVelocity > 0.0) AND (stRecipe.lrLengthVelocity <= 300.0)
     AND (stRecipe.lrLengthLiftVelocity > 0.0) AND (stRecipe.lrLengthLiftVelocity <= 100.0)
     AND (ABS(stRecipe.lrRotateAngle) <= 360.0)
-    AND (stRecipe.lrGripperHome < stRecipe.lrGripperBack)
-    AND (stRecipe.lrGripperBack < stRecipe.lrGripperFront)
-    AND (stRecipe.lrGripperFront < stRecipe.lrGripperPull)
-    AND (ABS(stRecipe.lrGripperPull) <= 1000.0);
+    (* ===== 机械手 D7 两次夹取流程（2026-11-20）=====
+       四个位置不假设谁大谁小（机构方向可能反着装），只要求都在行程内且两两分得开；
+       接近偏移推出的两个中间位也必须落在行程内，否则机械手会在换向时撞软限位。 *)
+    AND (ABS(stRecipe.lrGripperHome) <= 1000.0)
+    AND (stRecipe.lrGripPick1 >= 0.0) AND (stRecipe.lrGripPick1 <= 1000.0)
+    AND (stRecipe.lrGripPick2 >= 0.0) AND (stRecipe.lrGripPick2 <= 1000.0)
+    AND (stRecipe.lrGripDrop1 >= 0.0) AND (stRecipe.lrGripDrop1 <= 1000.0)
+    AND (stRecipe.lrGripDrop2 >= 0.0) AND (stRecipe.lrGripDrop2 <= 1000.0)
+    AND (ABS(stRecipe.lrGripPick1 - stRecipe.lrGripPick2) >= 1.0)
+    AND (ABS(stRecipe.lrGripPick1 - stRecipe.lrGripDrop1) >= 1.0)
+    AND (ABS(stRecipe.lrGripPick1 - stRecipe.lrGripDrop2) >= 1.0)
+    AND (ABS(stRecipe.lrGripPick2 - stRecipe.lrGripDrop1) >= 1.0)
+    AND (ABS(stRecipe.lrGripPick2 - stRecipe.lrGripDrop2) >= 1.0)
+    AND (ABS(stRecipe.lrGripDrop1 - stRecipe.lrGripDrop2) >= 1.0)
+    (* 偏移量 0 会让第 90 步后退空走、第 110 步没有前置待位，直接当非法配置处理。 *)
+    AND (stRecipe.lrGripApproach > 0.0) AND (stRecipe.lrGripApproach <= 500.0)
+    AND (stRecipe.lrGripDrop1 - stRecipe.lrGripApproach >= 0.0)
+    AND (stRecipe.lrGripPick2 + stRecipe.lrGripApproach <= 1000.0)
+    (* D7 速度上限与 aConfig[7].lrMaxVelocity 一致；下限 40 是因为 1 米行程在 30 秒步超时下
+       至少需要 35mm/s，低于这个值必然报 44xx，不如在这里就把配方判为非法。 *)
+    AND (stRecipe.lrGripVelocity >= 40.0) AND (stRecipe.lrGripVelocity <= 500.0);

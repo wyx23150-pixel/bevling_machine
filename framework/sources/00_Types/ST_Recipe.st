@@ -12,10 +12,11 @@ lrSpindleVelocity : LREAL := 50.0; (* D3 盘刀运行速度请求，mm/s；不�
 lrLengthPosition : LREAL := 300.0; (* D4 定长左右轴的工作位置，mm；料到位即在此处被光电检测到。 *)
 lrLengthClear : LREAL := 1000.0; (* D4 定长左右轴的切割前避让位置，mm；与工作位置隔开一段行程。 *)
 lrRotateAngle : LREAL := 30; (* D8 平台旋转目标角度，示例范围为正负 360，实机角度单位待标定。 *)
-lrGripperFront : LREAL := 100.0; (* D7 机械手前进取料位置。 *)
-lrGripperPull : LREAL := 200.0; (* D7 夹紧后拉料目标位置。 *)
-lrGripperBack : LREAL := 50.0; (* D7 松开后的抬升后退位置；到位后先下降，再最终回位。 *)
-lrGripperHome : LREAL := 0.0; (* D7 机械手下降后最终回位的位置。 *)
+(* ===== 以下三个字段已废弃（2026-11-20 机械手改两次夹取流程后不再使用），保留只为不让后续字段位移。 ===== *)
+lrGripperFront : LREAL := 100.0; (* 废弃：旧单次取料的前进位置，改用 lrGripPick1/Pick2。 *)
+lrGripperPull : LREAL := 200.0; (* 废弃：旧夹紧后拉料位置，改用 lrGripDrop1/Drop2。 *)
+lrGripperBack : LREAL := 50.0; (* 废弃：旧松开后的后退位置，改用 lrGripApproach 偏移。 *)
+lrGripperHome : LREAL := 0.0; (* D7 机械手平移的回位（原位）坐标，mm；初始化与每轮收尾都回到这里。 *)
 tSpray : TIME := T#300MS; (* 收尾支线 A 的喷油保持时间；该步结束后撤销喷油请求。 *)
 tStepTimeout : TIME := T#30S; (* 单动作步骤超时时间；正常送料等料阶段不套用此超时。 *)
 tCutTimeout : TIME := T#30S; (* D2 切割步专用超时，独立于 tStepTimeout；加在结构体末尾，避免新增字段让已有在线变量错位。 *)
@@ -27,5 +28,15 @@ lrSidePushWait : LREAL := 300.0; (* D9 侧推滑台等待位，mm；送料与侧
 lrSidePushClear : LREAL := 400.0; (* D9 侧推滑台避让位，mm；侧推气缸缩回后滑台退到这里，让开切割与旋转。
     实机行程只有约 470mm，退过 470 会撞限位传感器，所以避让位取 400（离等待位 300 只差 100mm）。 *)
 lrSidePushVelocity : LREAL := 150.0; (* D9 侧推滑台定位速度，mm/s；100mm 行程约 0.7 秒。 *)
+(* ===== 机械手 D7 两次夹取流程（2026-11-20）=====
+   全部为 D7 平移轴坐标，单位 mm，行程 0..1000（aConfig[7].lrMaxPosition）。
+   数值均为占位未标定值，现场按实际机构对；四个位置必须互不相同，校验见 F_RecipeValid。 *)
+lrGripPick1 : LREAL := 100.0; (* 夹取位 1：第一次夹取的位置。 *)
+lrGripPick2 : LREAL := 300.0; (* 夹取位 2：第二次夹取的位置。 *)
+lrGripDrop1 : LREAL := 500.0; (* 放置位 1：第一次放料的位置。 *)
+lrGripDrop2 : LREAL := 800.0; (* 放置位 2：第二次放料的位置。 *)
+lrGripApproach : LREAL := 100.0; (* 接近偏移量，mm；放料后从放置位1后退这么多、取料前在夹取位2前这么多待位。 *)
+lrGripVelocity : LREAL := 200.0; (* D7 平移速度，mm/s；轴上限 aConfig[7].lrMaxVelocity=500。
+    不能复用 lrPositionVelocity（10mm/s），1m 行程会跑 100 秒，直接超过 tStepTimeout 报 44xx。 *)
 END_STRUCT
 END_TYPE

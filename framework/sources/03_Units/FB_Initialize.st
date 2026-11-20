@@ -32,10 +32,11 @@ tonStep(IN := xExecute AND (uiStep > 0) AND (uiStep < 1000) AND NOT xEntry, PT :
 IF xExecute AND NOT xError THEN
 CASE uiStep OF
 0: (* 待机；许可有效时进入首个动作。 *) uiStep := 10;
-10: (* 初始化 10：同时抬起 G9 盘刀、抬起 G1 下压、打开 G8 夹爪，三项都完成才继续。 *)
+10: (* 初始化 10：同时抬起 G9 盘刀、抬起 G1 下压、打开 G8 夹爪，三项都完成才继续。
+        G8 极性：1 = 打开，0 = 夹紧（现场阀定义），所以「打开」这里写 1.0。 *)
 aCommand[17] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
 aCommand[9] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
-aCommand[16] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
+aCommand[16] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
 IF F_Done(aStatus[17], udiToken) AND F_Done(aStatus[9], udiToken) AND F_Done(aStatus[16], udiToken) THEN uiStep := 20; END_IF;
 20: (* 初始化 20：G2 提升、G3 释放、G4 提升、G7 下降。
        这里刻意不给 D5 发定位命令：真实轴未回零就收 Position 会立刻报 2002，
@@ -50,27 +51,30 @@ IF F_Done(aStatus[10], udiToken) AND F_Done(aStatus[11], udiToken) AND F_Done(aS
        单独一步是为了让 D5 先确定在低位，随后的 D4 回零行程才安全。 *)
 aCommand[5] := F_Command(E_DeviceAction.Home, udiToken, 0.0, 0.0);
 IF F_Done(aStatus[5], udiToken) THEN uiStep := 28; END_IF;
-28: (* 初始化 28：回零 D2 走刀、D4 定长左右、D8 平台旋转、D9 侧推滑台。
+28: (* 初始化 28：回零 D2 走刀、D4 定长左右、D7 机械手平移、D8 平台旋转、D9 侧推滑台。
        这几个轴都必须在绝对定位之前回零，否则定位报 2002 且「全部轴已回零」永远为假。
        D9 的回零方式与原点信号来自轴配置（CmpHCMotion.MC_Homing），程序里不额外接传感器。
-       D3 盘刀是连续旋转主轴，自动流程只下发 Run 不定位，因此不参与回零，也不占本步完成条件。 *)
+       D7 同为真实轴，回零方式同样来自轴配置；此时 G7 已在第 20 步降到低位，
+       如果 jixieshou 的回零动作会横扫全行程、低位会扫到机构，需要把 G7 抬升挪到回零之前。 *)
 aCommand[2] := F_Command(E_DeviceAction.Home, udiToken, 0.0, 0.0);
 aCommand[4] := F_Command(E_DeviceAction.Home, udiToken, 0.0, 0.0);
+aCommand[7] := F_Command(E_DeviceAction.Home, udiToken, 0.0, 0.0);
 aCommand[8] := F_Command(E_DeviceAction.Home, udiToken, 0.0, 0.0);
 aCommand[18] := F_Command(E_DeviceAction.Home, udiToken, 0.0, 0.0);
-IF F_Done(aStatus[2], udiToken) AND F_Done(aStatus[4], udiToken) AND F_Done(aStatus[8], udiToken)
-   AND F_Done(aStatus[18], udiToken) THEN uiStep := 30; END_IF;
+IF F_Done(aStatus[2], udiToken) AND F_Done(aStatus[4], udiToken) AND F_Done(aStatus[7], udiToken)
+   AND F_Done(aStatus[8], udiToken) AND F_Done(aStatus[18], udiToken) THEN uiStep := 30; END_IF;
 30: (* 初始化 30：确认 D5 在零位。回零坐标本来就是 0 时这一步是空走；
        D4 横移前必须在低位，所以这一步不能和下一步合并。 *)
 aCommand[5] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrLengthDown, stRecipe.lrLengthLiftVelocity);
 IF F_Done(aStatus[5], udiToken) THEN uiStep := 35; END_IF;
 35: (* 初始化 35：D2/D4/D7/D8/D9 移至初始坐标；D4 此时可以安全横移。
+       D7 回零后直接站到回位 lrGripHome，速度用 lrGripVelocity（D7 行程 1 米，10mm/s 会超时）。
        D9 在回零后直接站到等待位 lrSidePushWait，和 D4 一样「先回零再到岗」；
        它此时能动的提前条件是第 10 步 G1 已抬、第 20 步 G3 已松，互锁自然放行。
        D5 在第 30 步已确认停在零位，本步不动它，完成即结束：再来一次 F_At 只会重复确认已知状态。 *)
 aCommand[2] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrCutHome, stRecipe.lrPositionVelocity);
 aCommand[4] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrLengthPosition, stRecipe.lrLengthVelocity);
-aCommand[7] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrGripperHome, stRecipe.lrPositionVelocity);
+aCommand[7] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrGripperHome, stRecipe.lrGripVelocity);
 aCommand[8] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
 aCommand[18] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrSidePushWait, stRecipe.lrSidePushVelocity);
 IF F_Done(aStatus[2], udiToken) AND F_Done(aStatus[4], udiToken) AND F_Done(aStatus[7], udiToken)

@@ -33,7 +33,8 @@ uiBlockedDevice:=0;
     xStructBlocked:=FALSE;
     uiStructDevice:=UINT#0;
 xKnifeUp:=F_At(aStatus[17],0.0); xPressUp:=F_At(aStatus[9],0.0);
-xClampOpen:=F_At(aStatus[16],0.0);
+(* G8 极性：1 = 打开，0 = 夹紧（现场阀定义）；xClampOpen 的语义是「爪子是张开的」。 *)
+xClampOpen:=F_At(aStatus[16],1.0);
 FOR i:=1 TO 24 DO
     aCommand[i]:=aRequest[i];
     xPermitOK:=xPermit AND (i<>6);
@@ -71,16 +72,21 @@ FOR i:=1 TO 24 DO
                 xAllowed:=xAllowed AND F_At(aStatus[9],1.0) AND F_At(aStatus[17],1.0) AND aStatus[3].xActive;
             ELSE xAllowed:=xAllowed AND xKnifeUp;
             END_IF
-        (* D7 机械手分点动、拉料、抬升平移与下降回位分别校验，保持后退/下降/回位顺序。 *)
+        (* D7 机械手平移（真实轴）：先进切割区的前提是刀和压板都已抬起。
+            姿态上只有两种组合可以在横向走：带料（夹爪夹紧）必须已经升到高位，
+            低位只允许空爪走；其余组合一律拦住，避免带着料在低位拖过台面。 *)
         7:
-            xAllowed:=xAllowed AND xKnifeUp AND xPressUp;
-            IF aRequest[i].eAction=E_DeviceAction.Jog THEN
-                xAllowed:=xAllowed AND F_At(aStatus[15],1.0) AND xClampOpen;
-            ELSIF ABS(aRequest[i].lrTarget-stRecipe.lrGripperHome)<0.01 THEN
-                xAllowed:=xAllowed AND F_At(aStatus[15],0.0) AND xClampOpen;
-            ELSIF ABS(aRequest[i].lrTarget-stRecipe.lrGripperPull)<0.01 THEN
-                xAllowed:=xAllowed AND F_At(aStatus[15],1.0) AND F_At(aStatus[16],1.0);
-            ELSE xAllowed:=xAllowed AND F_At(aStatus[15],1.0) AND xClampOpen;
+            xAllowed:=xAllowed AND xKnifeUp AND xPressUp
+                AND (xClampOpen OR F_At(aStatus[15],1.0));
+        (* G7 机械手升降：下降到低位只允许空爪，带料下降会刮到台面或料堆。 *)
+        15:
+            IF aRequest[i].lrTarget<0.5 THEN
+                xAllowed:=xAllowed AND xClampOpen;
+            END_IF
+        (* G8 夹爪：夹紧（0）要求已经升到高位且平移轴停稳，运动中不许夹；打开（1）任何时候放行。 *)
+        16:
+            IF aRequest[i].lrTarget<0.5 THEN
+                xAllowed:=xAllowed AND F_At(aStatus[15],1.0) AND NOT aStatus[7].xBusy;
             END_IF
         (* G3 侧推：只在「伸出」时判前提。缩回任何时候都放行，
            否则初始化第 20 步给 G3 发 0 会被自己这条互锁拦住。 *)

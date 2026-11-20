@@ -1,4 +1,19 @@
-(* 模块说明：收尾支线 B：机械手移料。后退、下降、最终回位是三个独立动作，全部完成后才允许下一轮送料。 *)
+(* 模块说明：收尾支线 B：机械手两次夹取移料（2026-11-20 按现场机械设计重写）。
+   设备：D7 平移（真实轴 jixieshou，0..1000mm）、G7 升降（0=下降，1=上升）、G8 夹爪（1=打开，0=夹紧）。
+   19 步顺序（括号内是 18 步原始编号）：
+     10 G2 提升   20 G4 提升
+     30 (1) G8 打开       40 (2) D7 -> 夹取位1
+     50 (3) G7 上升       60 (4) G8 夹取
+     70 (5) D7 -> 放置位1  80 (6) G8 打开
+     90 (7) D7 -> 放置位1-接近偏移   100 (8) G7 下降
+    110 (9) D7 -> 夹取位2+接近偏移   120 (10) G8 打开
+    130 (11) D7 -> 夹取位2           140 (12) G7 上升
+    150 (13) G8 夹取                 160 (14) D7 -> 放置位2
+    170 (15) G8 打开                 180 (16) D7 -> 回位（原 16、17 合并）
+    190 (17) G7 下降                 1000 完成
+   两次夹取都是「打开 -> 移动 -> 上升 -> 夹取」同一套动作，改顺序时两段要一起改。
+   D7 是真实轴，未回零就收到 Position 会报 2002；本支线只在初始化完成后的自动流程里执行。
+   错误码约定：非法步骤码 4400，动作超时码 = 4400 + uiStep。 *)
 FUNCTION_BLOCK FB_Unload
 VAR_INPUT
     xExecute : BOOL; (* 子流程执行许可；须保持到完成，清 FALSE 复位该流程步骤和错误。 *)
@@ -13,7 +28,7 @@ VAR_OUTPUT
     xDone : BOOL; (* 本子流程完成标志；执行许可撤销后复位。 *)
     xError : BOOL; (* 本设备或本子流程发生故障；具体原因见对应错误码。 *)
     udiErrorID : UDINT; (* 非法步骤码 4400；动作超时码=4400+uiStep，可据此定位本支线等待点。 *)
-    uiStep : UINT; (* 当前子步骤：0 待机，10/20/... 执行动作，1000 完成；切勿在线强制跳步。 *)
+    uiStep : UINT; (* 当前子步骤：0 待机，10..190 执行动作，1000 完成；切勿在线强制跳步。 *)
 END_VAR
 VAR
     uiPrevStep : UINT := 65535; (* 上扫描步骤，用于判断本扫描是否刚进入新步骤。 *)
@@ -31,39 +46,65 @@ tonStep(IN := xExecute AND (uiStep > 0) AND (uiStep < 1000) AND NOT xEntry, PT :
 IF xExecute AND NOT xError THEN
 CASE uiStep OF
 0: (* 待机；许可有效时进入首个动作。 *) uiStep := 10;
-10: (* B010 侧挡 G2 提升。 *)
+10: (* B010 侧挡 G2 提升，给机械手让开落料通道。 *)
 aCommand[10] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
 IF F_Done(aStatus[10], udiToken) THEN uiStep := 20; END_IF;
-20: (* B020 流利条 G4 提升。 *)
+20: (* B020 流利条 G4 提升，同上。 *)
 aCommand[12] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
 IF F_Done(aStatus[12], udiToken) THEN uiStep := 30; END_IF;
-30: (* B030 机械手 G7 提升。 *)
-aCommand[15] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
-IF F_Done(aStatus[15], udiToken) THEN uiStep := 40; END_IF;
-40: (* B040 夹爪 G8 打开，准备前进取料。 *)
-aCommand[16] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
-IF F_Done(aStatus[16], udiToken) THEN uiStep := 50; END_IF;
-50: (* B050 机械手 D7 前进到取料位置 lrGripperFront。 *)
-aCommand[7] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrGripperFront, stRecipe.lrPositionVelocity);
-IF F_Done(aStatus[7], udiToken) THEN uiStep := 60; END_IF;
-60: (* B060 夹爪 G8 夹紧，确认后才拉料。 *)
+30: (* B030 (1) G8 夹爪打开：1 = 打开，0 = 夹紧（现场定义）。 *)
 aCommand[16] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
-IF F_Done(aStatus[16], udiToken) THEN uiStep := 70; END_IF;
-70: (* B070 机械手 D7 拉料到 lrGripperPull。 *)
-aCommand[7] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrGripperPull, stRecipe.lrPositionVelocity);
-IF F_Done(aStatus[7], udiToken) THEN uiStep := 80; END_IF;
-80: (* B080 夹爪 G8 打开，释放移走的料。 *)
+IF F_Done(aStatus[16], udiToken) THEN uiStep := 40; END_IF;
+40: (* B040 (2) D7 平移到夹取位 1。 *)
+aCommand[7] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrGripPick1, stRecipe.lrGripVelocity);
+IF F_Done(aStatus[7], udiToken) THEN uiStep := 50; END_IF;
+50: (* B050 (3) G7 升到高位：到夹取位之后再抬，避免低位横移刮料。 *)
+aCommand[15] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
+IF F_Done(aStatus[15], udiToken) THEN uiStep := 60; END_IF;
+60: (* B060 (4) G8 夹取第一件：0 = 夹紧。 *)
 aCommand[16] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
+IF F_Done(aStatus[16], udiToken) THEN uiStep := 70; END_IF;
+70: (* B070 (5) 带料 D7 平移到放置位 1；高位带料横移由互锁保证。 *)
+aCommand[7] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrGripDrop1, stRecipe.lrGripVelocity);
+IF F_Done(aStatus[7], udiToken) THEN uiStep := 80; END_IF;
+80: (* B080 (6) G8 打开，放下第一件。 *)
+aCommand[16] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
 IF F_Done(aStatus[16], udiToken) THEN uiStep := 90; END_IF;
-90: (* B090 保持机械手抬升，D7 后退至 lrGripperBack；此时不是最终回位。 *)
-aCommand[7] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrGripperBack, stRecipe.lrPositionVelocity);
+90: (* B090 (7) 从放置位 1 后退一个接近偏移量，给下一次下降让出空间。 *)
+aCommand[7] := F_Command(E_DeviceAction.Position, udiToken,
+    stRecipe.lrGripDrop1 - stRecipe.lrGripApproach, stRecipe.lrGripVelocity);
 IF F_Done(aStatus[7], udiToken) THEN uiStep := 100; END_IF;
-100: (* B100 后退到位后，G7 下降。 *)
+100: (* B100 (8) G7 降到低位：低位只允许空爪走，此时夹爪已打开。 *)
 aCommand[15] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
 IF F_Done(aStatus[15], udiToken) THEN uiStep := 110; END_IF;
-110: (* B110 下降到位后，D7 再回 lrGripperHome；本支线结束前不允许送料。 *)
-aCommand[7] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrGripperHome, stRecipe.lrPositionVelocity);
-IF F_Done(aStatus[7], udiToken) THEN uiStep := 1000; END_IF;
+110: (* B110 (9) D7 到夹取位 2 前方的待位点（夹取位2 + 接近偏移量），仍在低位。 *)
+aCommand[7] := F_Command(E_DeviceAction.Position, udiToken,
+    stRecipe.lrGripPick2 + stRecipe.lrGripApproach, stRecipe.lrGripVelocity);
+IF F_Done(aStatus[7], udiToken) THEN uiStep := 120; END_IF;
+120: (* B120 (10) 再次确认 G8 打开，准备第二次夹取。 *)
+aCommand[16] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
+IF F_Done(aStatus[16], udiToken) THEN uiStep := 130; END_IF;
+130: (* B130 (11) D7 进入夹取位 2。 *)
+aCommand[7] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrGripPick2, stRecipe.lrGripVelocity);
+IF F_Done(aStatus[7], udiToken) THEN uiStep := 140; END_IF;
+140: (* B140 (12) G7 升到高位，与第一次夹取的动作完全一致。 *)
+aCommand[15] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
+IF F_Done(aStatus[15], udiToken) THEN uiStep := 150; END_IF;
+150: (* B150 (13) G8 夹取第二件。 *)
+aCommand[16] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
+IF F_Done(aStatus[16], udiToken) THEN uiStep := 160; END_IF;
+160: (* B160 (14) 带料 D7 平移到放置位 2。 *)
+aCommand[7] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrGripDrop2, stRecipe.lrGripVelocity);
+IF F_Done(aStatus[7], udiToken) THEN uiStep := 170; END_IF;
+170: (* B170 (15) G8 打开，放下第二件。 *)
+aCommand[16] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
+IF F_Done(aStatus[16], udiToken) THEN uiStep := 180; END_IF;
+180: (* B180 (16) 空爪回位（原第 16、17 步合并）；本步结束前仍不允许下一轮送料。 *)
+aCommand[7] := F_Command(E_DeviceAction.Position, udiToken, stRecipe.lrGripperHome, stRecipe.lrGripVelocity);
+IF F_Done(aStatus[7], udiToken) THEN uiStep := 190; END_IF;
+190: (* B190 (17) G7 降到低位，收官姿态与初始化结束后一致。 *)
+aCommand[15] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
+IF F_Done(aStatus[15], udiToken) THEN uiStep := 1000; END_IF;
 1000: (* 本支线完成，保持至 xExecute 撤销。 *) ;
 ELSE xError := TRUE; udiErrorID := 4400;
 END_CASE;

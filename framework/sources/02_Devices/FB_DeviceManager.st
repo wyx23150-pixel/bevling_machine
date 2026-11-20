@@ -28,6 +28,7 @@ VAR
 	fbRealD3 : FB_RealAxis; (* D3 盘刀旋转真实轴实例，绑定 pandao（当前按线性模式配置）。 *)
 	fbRealD4 : FB_RealAxis; (* D4 定长左右真实轴实例，绑定 dingchang_zuoyou（步进 HD3_EL）。 *)
 	fbRealD5 : FB_RealAxis; (* D5 定长上下真实轴实例，绑定 dingchang_shangxia（步进 DM3B_EC542）。 *)
+	fbRealD7 : FB_RealAxis; (* D7 机械手平移真实轴实例，绑定 jixieshou（台达 ASDA-B3-E，从站 ASDA_B3_E_CoE_Drive_5）。 *)
 	fbRealD8 : FB_RealAxis; (* D8 平台旋转真实轴实例，绑定 xuanzhuan（台达 ASDA-B3-E）。 *)
 	fbRealD9 : FB_RealAxis; (* D9 侧推滑台真实轴实例，绑定 cetui（台达 ASDA-B3-E，从站 ASDA_B3_E_CoE_Drive_4）。 *)
 	fbRealG1 : FB_RealCylinder; (* G1 下压气缸真实实例，绑定左右两路阀与 G1 两端传感器。 *)
@@ -77,6 +78,14 @@ IF NOT xBooted THEN
 	aConfig[5].lrMaxVelocity := 50.0;
 	aConfig[5].lrMaxAcceleration := 300.0;
 	aConfig[5].lrMaxDeceleration := 300.0;
+	(* D7 机械手平移：行程 0..1000mm（导轨 1 米），配方速度默认 200mm/s，轴上限放到 500。
+	   加减速取 500：200mm/s 约 0.4 秒到速，1 米行程约 5.5 秒，远小于 tStepTimeout。
+	   软限位是机械手的最后一道保护，标定前不要放大到 1000 以上。 *)
+	aConfig[7].lrMaxVelocity := 500.0;
+	aConfig[7].lrMinPosition := 0.0;
+	aConfig[7].lrMaxPosition := 1000.0;
+	aConfig[7].lrMaxAcceleration := 500.0;
+	aConfig[7].lrMaxDeceleration := 500.0;
 	(* D9 侧推滑台：等待位 300、避让位 400。实机行程只有约 470mm，原位写的软限位 800
 	   会让 700 的避让位直接撞限位传感器硬停，所以 lrMaxPosition 收到 470（软限位是最后一道机械保护）。
 	   速度按配方 150mm/s，加速度取 300（与 D4 一致，150mm/s 约 0.5 秒到速）。
@@ -95,7 +104,7 @@ FOR i := 1 TO 24 DO
 	axUseReal[i] := stReal.axRealDevice[i];
 END_FOR
 
-(* 六个真实轴实例每扫描必须无条件调用；轴形参写死，无法放进 FOR 循环。
+(* 七个真实轴实例每扫描必须无条件调用；轴形参写死，无法放进 FOR 循环。
    绑定对照（换电机、改轴名后必须逐行核对：写错不会报编译错误，
    因为任何一个合法轴名都能通过类型检查，只能靠单点测试发现）：
      fbRealD1 -> songliao    设备索引 1，送料皮带（EtherCAT 从站 ASDA_B3_E_CoE_Drive_3）
@@ -103,11 +112,12 @@ END_FOR
      fbRealD3 -> pandao      设备索引 3，盘刀旋转（从站 ASDA_B3_E_CoE_Drive_2）
      fbRealD4 -> dingchang_zuoyou   设备索引 4，定长左右（步进从站 HD3_EL）
      fbRealD5 -> dingchang_shangxia 设备索引 5，定长上下（步进从站 DM3B_EC542）
+     fbRealD7 -> jixieshou   设备索引 7，机械手平移（从站 ASDA_B3_E_CoE_Drive_5，台达）
      fbRealD8 -> xuanzhuan   设备索引 8，平台旋转（从站 ASDA_B3_E_CoE_Drive，台达）
      fbRealD9 -> cetui       设备索引 18，侧推滑台（从站 ASDA_B3_E_CoE_Drive_4，台达）
    注意：从站名（ASDA_B3_E_CoE_Drive_* / HD3_EL / DM3B_EC542）是驱动器节点名，
    代码里写的必须是它下面那个轴对象名，两者不是一回事。
-   同一个驱动器下还挂着一个未接管的轴 jixieshou（ASDA_B3_E_CoE_Drive_5），别和 cetui 搞混。 *)
+   jixieshou 挂在 ASDA_B3_E_CoE_Drive_5 下，别和 cetui（ASDA_B3_E_CoE_Drive_4）搞混。 *)
 fbRealD1(Axis := songliao, xUseReal := axUseReal[1], xEnable := xEnable, xReset := xReset,
 	xFaultHold := xFaultHold,
 	stConfig := aConfig[1], stCommand := aCommand[1], stReal := stReal);
@@ -123,6 +133,9 @@ fbRealD4(Axis := dingchang_zuoyou, xUseReal := axUseReal[4], xEnable := xEnable,
 fbRealD5(Axis := dingchang_shangxia, xUseReal := axUseReal[5], xEnable := xEnable, xReset := xReset,
 	xFaultHold := xFaultHold,
 	stConfig := aConfig[5], stCommand := aCommand[5], stReal := stReal);
+fbRealD7(Axis := jixieshou, xUseReal := axUseReal[7], xEnable := xEnable, xReset := xReset,
+	xFaultHold := xFaultHold,
+	stConfig := aConfig[7], stCommand := aCommand[7], stReal := stReal);
 fbRealD8(Axis := xuanzhuan, xUseReal := axUseReal[8], xEnable := xEnable, xReset := xReset,
 	xFaultHold := xFaultHold,
 	stConfig := aConfig[8], stCommand := aCommand[8], stReal := stReal);
@@ -184,6 +197,7 @@ FOR i := 1 TO 24 DO
 		4: aStatus[i] := fbRealD4.stStatus;
 		5: aStatus[i] := fbRealD5.stStatus;
 		6: aStatus[i] := fbRealD6.stStatus;
+		7: aStatus[i] := fbRealD7.stStatus;
 		8: aStatus[i] := fbRealD8.stStatus;
 		9: aStatus[i] := fbRealG1.stStatus; aValveOut[i] := fbRealG1.xValve; aValveOutAux[i] := fbRealG1.xValve2;
 		10: aStatus[i] := fbRealG2.stStatus; aG2Valve := fbRealG2.aValve; uiG2Band := fbRealG2.uiActiveBand;
