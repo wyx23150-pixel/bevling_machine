@@ -33,7 +33,9 @@ VAR
 	fbRealD9 : FB_RealAxis; (* D9 侧推滑台真实轴实例，绑定 cetui（台达 ASDA-B3-E，从站 ASDA_B3_E_CoE_Drive_4）。 *)
 	fbRealG1 : FB_RealCylinder; (* G1 下压气缸真实实例，绑定左右两路阀与 G1 两端传感器。 *)
 	fbRealG2 : FB_RealCylinderGroup; (* G2 侧挡气缸组真实实例，一台管 300/450/600 三个缸。 *)
-	fbRealG3 : FB_RealCylinder; (* G3 侧推气缸真实实例，绑定 xDoG3Valve 与 G3 两端传感器。 *)
+	fbRealG3 : FB_RealCylinder; (* G3 侧推气缸真实实例，绑定 xDoG3Valve 与 G3 收回传感器（单边）。 *)
+	fbRealG7 : FB_RealCylinder; (* G7 机械手升降真实实例，绑定 xDoG7Valve 与下降到位传感器（单边）。 *)
+	fbRealG8 : FB_RealCylinder; (* G8 机械手夹爪真实实例，绑定 xDoG8Valve 与夹紧到位传感器（单边）。 *)
 	fbRealG9 : FB_RealCylinder; (* G9 盘刀升降真实实例，绑定 xDoG9Valve 与 G9 两端传感器。 *)
 	fbRealD6 : FB_RealSensor; (* D6 定长光电真实实例，只读；接管后取代 FB_SimPlant 产生料到位信号。 *)
 	axUseReal : ARRAY[1..24] OF BOOL; (* 本扫描逐台接管标志，直接取 stReal.axRealDevice；没有真实实例的编号由回填分支报 3002。 *)
@@ -143,8 +145,10 @@ fbRealD9(Axis := cetui, xUseReal := axUseReal[18], xEnable := xEnable, xReset :=
 	xFaultHold := xFaultHold,
 	stConfig := aConfig[18], stCommand := aCommand[18], stReal := stReal);
 
-(* 四个真实气缸实例同样必须无条件调用；传感器与阀逐一对应物理映射符号。
-   极性默认 FALSE：传感器高电平有效、阀高电平使能。接线反了只改这里一行，不动流程与互锁。 *)
+(* 真实气缸实例同样必须无条件调用；传感器与阀逐一对应物理映射符号。
+   极性默认 FALSE：传感器高电平有效、阀高电平使能。接线反了只改这里一行，不动流程与互锁。
+   G3 与 G7/G8 都是单边传感器，统一用退让模式：只看回位端信号，
+   回位信号消失并稳定 tExtendConfirm=1s 才认为已到动作端。 *)
 fbRealG1(xUseReal := axUseReal[9], xEnable := xEnable, xReset := xReset,
 	xFaultHold := xFaultHold,
 	xSensorRetract := GVL_IO_Physical.xDiG1LRetract, xSensorExtend := GVL_IO_Physical.xDiG1LExtend,
@@ -165,9 +169,26 @@ fbRealG2(xUseReal := axUseReal[10], xEnable := xEnable, xReset := xReset,
 	stConfig := aConfig[10], stCommand := aCommand[10]);
 fbRealG3(xUseReal := axUseReal[11], xEnable := xEnable, xReset := xReset,
 	xFaultHold := xFaultHold,
-	xSensorRetract := GVL_IO_Physical.xDiG3Retract, xSensorExtend := GVL_IO_Physical.xDiG3Extend,
-	xInvertSensors := FALSE, xInvertValve := FALSE,
+	xSensorRetract := GVL_IO_Physical.xDiG3Retract, xSensorExtend := FALSE,
+	(* 现场：侧推阀 0=探出、1=收回，所以阀电平取反；程序内部仍是 1.0=伸出。
+	   只有收回一个传感器，靠退让模式反推探出。 *)
+	xExtendByRetract := TRUE, tExtendConfirm := T#1S,
+	xInvertSensors := FALSE, xInvertValve := TRUE,
 	stConfig := aConfig[11], stCommand := aCommand[11]);
+fbRealG7(xUseReal := axUseReal[15], xEnable := xEnable, xReset := xReset,
+	xFaultHold := xFaultHold,
+	xSensorRetract := GVL_IO_Physical.xDiG7Retract, xSensorExtend := FALSE,
+	(* 只有「下降到位」一个传感器：程序内部 0.0=下降、1.0=上升，靠退让模式反推上升到位。 *)
+	xExtendByRetract := TRUE, tExtendConfirm := T#1S,
+	xInvertSensors := FALSE, xInvertValve := FALSE,
+	stConfig := aConfig[15], stCommand := aCommand[15]);
+fbRealG8(xUseReal := axUseReal[16], xEnable := xEnable, xReset := xReset,
+	xFaultHold := xFaultHold,
+	xSensorRetract := GVL_IO_Physical.xDiG8Retract, xSensorExtend := FALSE,
+	(* 只有「夹紧到位」一个传感器：程序内部 0.0=夹紧、1.0=打开，靠退让模式反推打开到位。 *)
+	xExtendByRetract := TRUE, tExtendConfirm := T#1S,
+	xInvertSensors := FALSE, xInvertValve := FALSE,
+	stConfig := aConfig[16], stCommand := aCommand[16]);
 fbRealG9(xUseReal := axUseReal[17], xEnable := xEnable, xReset := xReset,
 	xFaultHold := xFaultHold,
 	xSensorRetract := GVL_IO_Physical.xDiG9Retract, xSensorExtend := GVL_IO_Physical.xDiG9Extend,
@@ -202,6 +223,8 @@ FOR i := 1 TO 24 DO
 		9: aStatus[i] := fbRealG1.stStatus; aValveOut[i] := fbRealG1.xValve; aValveOutAux[i] := fbRealG1.xValve2;
 		10: aStatus[i] := fbRealG2.stStatus; aG2Valve := fbRealG2.aValve; uiG2Band := fbRealG2.uiActiveBand;
 		11: aStatus[i] := fbRealG3.stStatus; aValveOut[i] := fbRealG3.xValve;
+		15: aStatus[i] := fbRealG7.stStatus; aValveOut[i] := fbRealG7.xValve;
+		16: aStatus[i] := fbRealG8.stStatus; aValveOut[i] := fbRealG8.xValve;
 		17: aStatus[i] := fbRealG9.stStatus; aValveOut[i] := fbRealG9.xValve;
 		18: aStatus[i] := fbRealD9.stStatus;
 		ELSE

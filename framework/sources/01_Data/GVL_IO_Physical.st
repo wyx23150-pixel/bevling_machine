@@ -9,14 +9,17 @@
 
    当前分配建议（硬件工程师可调整，调整后同步改本注释即可）：
      DO  GL20_0032ETN  QB(I) bit0..bit4  -> G1左 / G1右 / G2-300 / G2-450 / G2-600
-     DO  GL20_0032ETN  QB(I) bit5..bit6  -> G9 / 备用
+     DO  GL20_0032ETN  QB(I) bit5..bit6  -> G3 / G9
+     DO  GL20_0032ETN  剩余位             -> G7 机械手升降 / G8 机械手夹爪
      DO  指示灯另分配                    -> 绿灯 / 红灯
-     DI  GL20_3200END  DI00..DI09        -> G1左(2) G2-300(2) G3(2) G9(2) G1右(2)
-     DI  新增 4 点                       -> G2-450(2) G2-600(2)
+     DI  GL20_3200END  DI00..DI09        -> G1左(2) G2-300(2) G3(1) G9(2) G1右(2)
+     DI  GL20_3200END  DI10..DI13        -> G2-450(2) G2-600(2)
+     DI  GL20_3200END  剩余 1 点          -> 机械手 G7/G8 回位传感器只够接一个，另一个需另加模块
 
    注意：G2 从单缸改成 300/450/600 三缸后，输出多占 2 点、输入多占 4 点。
-   3200END 的 16 点 DI 原本已用 10 点，加 4 点后剩 2 点，仍然不够面板 8 点用，
-   面板输入必须另加一块 DI 模块（这一点与改造前结论一致）。
+   侧推 G3 与机械手 G7/G8 都是单边传感器（只装回位端），所以输入点数比双端方案少 4 点。
+   3200END 的 16 点 DI 现在实际占用 15 点、只剩 1 点，机械手的第二个回位传感器和面板 8 点
+   都必须另加 DI 模块（这一点与改造前结论一致）。
    旧符号 xDoG2Valve / xDiG2Retract / xDiG2Extend 已停用，保留仅为避免已画好的
    映射页断开时报“符号不存在”，物理通道改绑到下方三个新阀与六个新限位符号。
 *)
@@ -27,8 +30,12 @@ VAR_GLOBAL
     xDoG2Valve300 : BOOL; (* G2 料型 300 侧挡阀：TRUE=该缸下降挡料，FALSE=提升。建议 QB(I) bit2。 *)
     xDoG2Valve450 : BOOL; (* G2 料型 450 侧挡阀：TRUE=该缸下降挡料，FALSE=提升。建议 QB(I) bit3。 *)
     xDoG2Valve600 : BOOL; (* G2 料型 600 侧挡阀：TRUE=该缸下降挡料，FALSE=提升。建议 QB(I) bit4。 *)
-    xDoG3Valve : BOOL; (* G3 侧推阀：TRUE=侧推，FALSE=退回。建议 QB(I) bit5。 *)
+    xDoG3Valve : BOOL; (* G3 侧推阀：TRUE=侧推伸出，FALSE=收回。建议 QB(I) bit5。
+        注意：现场该阀 0=探出、1=收回，程序里已用 FB_RealCylinder.xInvertValve 取反，
+        所以本符号仍然保持「TRUE=伸出」的语义，不要在映射页或接线里再翻一次。 *)
     xDoG9Valve : BOOL; (* G9 盘刀升降阀：TRUE=下降进刀，FALSE=提升。建议 QB(I) bit6。 *)
+    xDoG7Valve : BOOL; (* G7 机械手升降阀：TRUE=上升，FALSE=下降（下降为失电回位端）。待分配剩余 DO 位。 *)
+    xDoG8Valve : BOOL; (* G8 机械手夹爪阀：TRUE=打开，FALSE=夹紧（夹紧为失电回位端）。待分配剩余 DO 位。 *)
 
     (* ===== 已停用：G2 原单缸阀。物理接线改绑 xDoG2Valve300/450/600，本符号保留不复用。 ===== *)
     xDoG2Valve : BOOL; (* 停用：G2 单缸阀旧符号，程序不再写入，保留仅为兼容已有映射页。 *)
@@ -46,9 +53,11 @@ VAR_GLOBAL
     xDiG2_300Retract : BOOL; (* 300 缸提升到位。建议 DI02。 *)
     xDiG2_300Extend : BOOL; (* 300 缸下降到位。建议 DI03。 *)
 
-    (* G3 侧推气缸 *)
-    xDiG3Retract : BOOL; (* G3 退回到位。建议 DI04。 *)
-    xDiG3Extend : BOOL; (* G3 伸出到位。建议 DI05。 *)
+    (* G3 侧推气缸：单边传感器，现场只装「收回到位」一个点。
+       程序用 FB_RealCylinder 的退让模式反推伸出（缩回信号消失并稳定 1s 即认为已探出），
+       所以只接下面这一个符号；xDiG3Extend 保留但不再接线（置 FALSE 常量）。 *)
+    xDiG3Retract : BOOL; (* G3 收回到位。建议 DI04。 *)
+    xDiG3Extend : BOOL; (* 停用：G3 无探出到位传感器，程序不再读该点。 *)
 
     (* G9 盘刀升降 *)
     xDiG9Retract : BOOL; (* G9 提升到位。建议 DI06。 *)
@@ -63,6 +72,11 @@ VAR_GLOBAL
     xDiG2_450Extend : BOOL; (* 450 缸下降到位。 *)
     xDiG2_600Retract : BOOL; (* 600 缸提升到位。 *)
     xDiG2_600Extend : BOOL; (* 600 缸下降到位。 *)
+
+    (* ===== 机械手两个气缸：同样单边传感器，只装失电回位端（下降到位 / 夹紧到位）。
+       伸出端（上升 / 打开）没有传感器，靠 FB_RealCylinder.xExtendByRetract 反推。 ===== *)
+    xDiG7Retract : BOOL; (* G7 机械手升降「下降到位」。待分配 DI 位。 *)
+    xDiG8Retract : BOOL; (* G8 机械手夹爪「夹紧到位」。待分配 DI 位。 *)
 
     (* ===== 已停用：G2 原单缸限位。改用上方三缸各自的六个限位符号。 ===== *)
     xDiG2Retract : BOOL; (* 停用：G2 单缸提升到位旧符号，程序不再读取。 *)

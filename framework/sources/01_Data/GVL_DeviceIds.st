@@ -20,12 +20,12 @@
    8     D8    平台旋转轴          Axis       已接       xuanzhuan  台达 ASDA-B3-E
    9     G1    下压气缸            Cylinder   已接       xDoG1ValveL/R  0=抬起，1=下压；左右双缸同动
    10    G2    侧挡升降（三缸）    Cylinder   已接       xDoG2Valve300/450/600 0=三缸全提，300/450/600=对应缸下降
-   11    G3    推动气缸            Cylinder   已接       xDoG3Valve 0=放开，1=侧推
+   11    G3    推动气缸            Cylinder   已接       xDoG3Valve 0=放开(收回)，1=侧推(探出)；阀实际 0=探出，程序已取反；只有收回传感器
    12    G4    流利条升降          Cylinder   仿真       -          初始在提升端
    13    G5    喷油阀              Valve      仿真       xDoG5Spray 预留，待分配输出点
    14    G6    吹气阀              Valve      仿真       xDoG6Air   预留，待分配输出点
-   15    G7    机械手升降          Cylinder   仿真       -          0=下降，1=提升
-   16    G8    机械手夹爪          Cylinder   仿真       -          1=打开，0=夹紧（注意与常规单电控缸相反；待分配输出点）
+   15    G7    机械手升降          Cylinder   已接       xDoG7Valve 0=下降，1=提升；只有下降到位传感器
+   16    G8    机械手夹爪          Cylinder   已接       xDoG8Valve 1=打开，0=夹紧（注意与常规单电控缸相反）；只有夹紧到位传感器
    17    G9    盘刀升降            Cylinder   已接       xDoG9Valve 0=提升，1=下降进刀
    18    D9    侧推滑台电机        Axis       已接       cetui      300=等待位，400=避让位；与 G3 装在同一滑台上
    19-24 -     预留空位            Unused     -          -          不参与流程、仿真与回零统计
