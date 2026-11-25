@@ -22,7 +22,7 @@ VAR_OUTPUT
 	aValveOut : ARRAY[1..24] OF BOOL; (* 各设备阀电气电平，索引同设备号；供物理映射层下沉到真实输出点。 *)
 	aValveOutAux : ARRAY[1..24] OF BOOL; (* 第二个执行器的阀电气电平，索引同设备号；当前只有 G1 双压板使用。 *)
 	aG2Valve : ARRAY[1..3] OF BOOL; (* G2 三个侧挡阀电气电平 1=300，2=450，3=600；供物理映射层下沉。 *)
-	uiG2Band : UINT; (* G2 当前实际下降的料型带号 300/450/600；0 表示三缸全部提升。 *)
+	uiG2Band : UINT; (* G2 当前实际上升挡料的料型带号 300/450/600；0 表示三缸全部下降放行。 *)
 END_VAR
 VAR
 	stCommand : ST_OperatorCommand; (* 本周期选择并合并后的整机命令；本地停止始终优先于远程。 *)

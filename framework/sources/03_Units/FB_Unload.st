@@ -46,7 +46,7 @@ tonStep(IN := xExecute AND (uiStep > 0) AND (uiStep < 1000) AND NOT xEntry, PT :
 IF xExecute AND NOT xError THEN
 CASE uiStep OF
 0: (* 待机；许可有效时进入首个动作。 *) uiStep := 10;
-10: (* B010 侧挡 G2 提升，给机械手让开落料通道。 *)
+10: (* B010 侧挡 G2 三缸下降放行，给机械手让开落料通道。 *)
 aCommand[10] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
 IF F_Done(aStatus[10], udiToken) THEN uiStep := 20; END_IF;
 20: (* B020 流利条 G4 提升，同上。 *)

@@ -26,9 +26,11 @@ VAR_GLOBAL
     (* ===== 数字输出：GL20-0032ETN，单电控阀，高电平使能 ===== *)
     xDoG1ValveL : BOOL; (* G1 左压板阀：TRUE=下压，FALSE=抬起。建议 QB(I) bit0。 *)
     xDoG1ValveR : BOOL; (* G1 右压板阀：与左阀同命令同步动作。建议 QB(I) bit1。 *)
-    xDoG2Valve300 : BOOL; (* G2 料型 300 侧挡阀：TRUE=该缸下降挡料，FALSE=提升。建议 QB(I) bit2。 *)
-    xDoG2Valve450 : BOOL; (* G2 料型 450 侧挡阀：TRUE=该缸下降挡料，FALSE=提升。建议 QB(I) bit3。 *)
-    xDoG2Valve600 : BOOL; (* G2 料型 600 侧挡阀：TRUE=该缸下降挡料，FALSE=提升。建议 QB(I) bit4。 *)
+    (* 极性（2026-11-25 现场确认）：三个侧挡阀**得电 = 该缸上升 = 挡料**，失电 = 下降放行。
+       TRUE/FALSE 描述的是阀电平；机械方向与「Retract/Extend」两个名字无关，按下面的注释为准。 *)
+    xDoG2Valve300 : BOOL; (* G2 料型 300 侧挡阀：TRUE=该缸上升挡料，FALSE=下降放行。建议 QB(I) bit2。 *)
+    xDoG2Valve450 : BOOL; (* G2 料型 450 侧挡阀：TRUE=该缸上升挡料，FALSE=下降放行。建议 QB(I) bit3。 *)
+    xDoG2Valve600 : BOOL; (* G2 料型 600 侧挡阀：TRUE=该缸上升挡料，FALSE=下降放行。建议 QB(I) bit4。 *)
     xDoG3Valve : BOOL; (* G3 侧推阀：TRUE=侧推伸出，FALSE=收回。建议 QB(I) bit5。
         注意：现场该阀 0=探出、1=收回，程序里已用 FB_RealCylinder.xInvertValve 取反，
         所以本符号仍然保持「TRUE=伸出」的语义，不要在映射页或接线里再翻一次。 *)
@@ -49,9 +51,11 @@ VAR_GLOBAL
     xDiG1LRetract : BOOL; (* 左缸抬起到位。建议 DI00。 *)
     xDiG1LExtend : BOOL; (* 左缸下压到位。建议 DI01。 *)
 
+    (* 名字里的 Retract / Extend 指「失电端 / 得电端」，不是机械方向。
+       G2 侧挡：得电端 = 上升挡料，失电端 = 下降放行。 *)
     (* G2 侧挡 300 缸 *)
-    xDiG2_300Retract : BOOL; (* 300 缸提升到位。建议 DI02。 *)
-    xDiG2_300Extend : BOOL; (* 300 缸下降到位。建议 DI03。 *)
+    xDiG2_300Retract : BOOL; (* 300 缸下降到位（失电端/放行位）。建议 DI02。 *)
+    xDiG2_300Extend : BOOL; (* 300 缸上升到位（得电端/挡料位）。建议 DI03。 *)
 
     (* G3 侧推气缸：单边传感器，现场只装「收回到位」一个点。
        程序用 FB_RealCylinder 的退让模式反推伸出（缩回信号消失并稳定 1s 即认为已探出），
@@ -68,10 +72,10 @@ VAR_GLOBAL
     xDiG1RExtend : BOOL; (* 右缸下压到位。建议 DI09。 *)
 
     (* G2 侧挡 450 / 600 缸：新增 4 点，3200END 已无空位，需另加 DI 模块或换 32 点模块 *)
-    xDiG2_450Retract : BOOL; (* 450 缸提升到位。 *)
-    xDiG2_450Extend : BOOL; (* 450 缸下降到位。 *)
-    xDiG2_600Retract : BOOL; (* 600 缸提升到位。 *)
-    xDiG2_600Extend : BOOL; (* 600 缸下降到位。 *)
+    xDiG2_450Retract : BOOL; (* 450 缸下降到位（失电端/放行位）。 *)
+    xDiG2_450Extend : BOOL; (* 450 缸上升到位（得电端/挡料位）。 *)
+    xDiG2_600Retract : BOOL; (* 600 缸下降到位（失电端/放行位）。 *)
+    xDiG2_600Extend : BOOL; (* 600 缸上升到位（得电端/挡料位）。 *)
 
     (* ===== 机械手两个气缸：同样单边传感器，只装失电回位端（下降到位 / 夹紧到位）。
        伸出端（上升 / 打开）没有传感器，靠 FB_RealCylinder.xExtendByRetract 反推。 ===== *)
@@ -85,8 +89,8 @@ VAR_GLOBAL
     xDiG4Extend : BOOL; (* 停用：G4 流利条「提升到位」，程序暂不读取。 *)
 
     (* ===== 已停用：G2 原单缸限位。改用上方三缸各自的六个限位符号。 ===== *)
-    xDiG2Retract : BOOL; (* 停用：G2 单缸提升到位旧符号，程序不再读取。 *)
-    xDiG2Extend : BOOL; (* 停用：G2 单缸下降到位旧符号，程序不再读取。 *)
+    xDiG2Retract : BOOL; (* 停用：G2 单缸下降到位旧符号，程序不再读取。 *)
+    xDiG2Extend : BOOL; (* 停用：G2 单缸上升到位旧符号，程序不再读取。 *)
 
     (* ===== 定长光电：D6，遮挡=有料。通道由映射页手工绑定，接哪个模块哪一位都行 ===== *)
     xDiMaterialLength : BOOL; (* 定长光电：TRUE=被遮挡=料已到位。建议接在还空着的 DI 上。 *)

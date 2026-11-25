@@ -7,7 +7,7 @@ VAR_INPUT
 	xFaultHold : BOOL; (* 整机故障保持：TRUE 时真实轴强制停车、真实阀失电，直到复位。 *)
 	stSim : ST_SimulationSettings; (* 软件仿真设置；设备管理器按设备索引读取卡住与故障注入。 *)
 	stReal : ST_RealDeviceSettings; (* 真实设备接管设置；逐台位决定该编号走真实轴还是仿真。 *)
-	uiMaterialModel : UINT; (* 当前运行料型 300/450/600；G2 气缸组按此选通其中一个缸下降。 *)
+	uiMaterialModel : UINT; (* 当前运行料型 300/450/600；G2 气缸组按此选通其中一个缸上升挡料。 *)
 	aCommand : ARRAY[1..24] OF ST_DeviceCommand; (* 统一设备请求数组 1..24；子流程写请求，设备管理器执行。 *)
 END_VAR
 VAR_OUTPUT
@@ -15,7 +15,7 @@ VAR_OUTPUT
 	aValveOut : ARRAY[1..24] OF BOOL; (* 各设备的阀电气输出电平 1..24；只有已接管的真实气缸可能为 TRUE，供物理映射层取用。 *)
 	aValveOutAux : ARRAY[1..24] OF BOOL; (* 第二个执行器的阀电气电平 1..24；当前只有 G1 双压板的 [9] 有效，其余恒 FALSE。 *)
 	aG2Valve : ARRAY[1..3] OF BOOL; (* G2 三个侧挡阀的电气电平 1=300，2=450，3=600；未接管时全 FALSE。 *)
-	uiG2Band : UINT; (* G2 当前实际下降的料型带号 300/450/600；0 表示三缸全部提升，供诊断观察。 *)
+	uiG2Band : UINT; (* G2 当前实际上升挡料的料型带号 300/450/600；0 表示三缸全部下降放行，供诊断观察。 *)
 END_VAR
 VAR
 	aConfig : ARRAY[1..24] OF ST_DeviceConfig; (* 设备配置数组，首扫描按固定编号设置类型和初始姿态。 *)
@@ -217,7 +217,7 @@ fbRealD6(xUseReal := axUseReal[6], xEnable := xEnable, xReset := xReset,
 (* 每周期按接管标志二选一：有真实实例的直接回填，否则按设备类型走仿真。
    「实例即事实」：本 CASE 列出全部已实现真实适配的编号，没列到的编号若置了接管位，
    就在 ELSE 分支明确报 3002，避免静默走仿真被误认为已接实机。 *)
-(* G2 三个阀默认失电：只有走真实气缸组且缸确实在下降时才会被下面的 CASE 置位。 *)
+(* G2 三个阀默认失电：只有走真实气缸组且缸确实在上升挡料时才会被下面的 CASE 置位。 *)
 aG2Valve[1] := FALSE; aG2Valve[2] := FALSE; aG2Valve[3] := FALSE;
 uiG2Band := 0;
 FOR i := 1 TO 24 DO

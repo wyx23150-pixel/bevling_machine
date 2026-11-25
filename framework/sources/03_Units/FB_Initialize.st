@@ -38,7 +38,7 @@ aCommand[17] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPos
 aCommand[9] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
 aCommand[16] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
 IF F_Done(aStatus[17], udiToken) AND F_Done(aStatus[9], udiToken) AND F_Done(aStatus[16], udiToken) THEN uiStep := 20; END_IF;
-20: (* 初始化 20：G2 提升、G3 释放、G4 提升、G7 下降。
+20: (* 初始化 20：G2 三缸下降放行、G3 释放、G4 提升、G7 下降。
        这里刻意不给 D5 发定位命令：真实轴未回零就收 Position 会立刻报 2002，
        D5 的安全姿态要等它自己回零之后（第 26 步）才能建立。 *)
 aCommand[10] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);

@@ -7,7 +7,7 @@ VAR_INPUT
     aValveOut : ARRAY[1..24] OF BOOL; (* 设备管理器给出的阀电气电平 1..24，真实气缸在此下沉到物理点。 *)
     aValveOutAux : ARRAY[1..24] OF BOOL; (* 第二个执行器的阀电气电平 1..24；G1 右压板在此下沉到物理点。 *)
     aG2Valve : ARRAY[1..3] OF BOOL; (* G2 三个侧挡阀电气电平 1=300，2=450，3=600。 *)
-    uiG2Band : UINT; (* G2 当前实际下降的料型带号 300/450/600；0 表示三缸全部提升。 *)
+    uiG2Band : UINT; (* G2 当前实际上升挡料的料型带号 300/450/600；0 表示三缸全部下降放行。 *)
 END_VAR
 VAR_IN_OUT
     axOutputs : ARRAY[0..31] OF BOOL; (* 逻辑数字输出数组 0..31，按阀电平填写，供在线监视与后续扩展。 *)

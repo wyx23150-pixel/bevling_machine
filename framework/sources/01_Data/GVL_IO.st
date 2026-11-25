@@ -6,5 +6,5 @@ VAR_GLOBAL
     xMaterialAtLength : BOOL; (* 真实光电到位预留输入，当前未映射物理输入，仿真时不采用此值。 *)
     axDigitalInputs : ARRAY[0..31] OF BOOL; (* 预留数字输入位，索引 0..31；当前未映射到真实输入。 *)
     axDigitalOutputs : ARRAY[0..31] OF BOOL; (* 预留数字输出位，索引 0..31；当前由 FB_IOMap 每周期清 FALSE。 *)
-    uiG2BandActive : UINT; (* G2 当前实际下降的料型带号 300/450/600；0 表示三缸全部提升，供诊断观察。 *)
+    uiG2BandActive : UINT; (* G2 当前实际上升挡料的料型带号 300/450/600；0 表示三缸全部下降放行，供诊断观察。 *)
 END_VAR

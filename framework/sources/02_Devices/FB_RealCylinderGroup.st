@@ -1,21 +1,22 @@
 FUNCTION_BLOCK FB_RealCylinderGroup
 (* 模块说明：按料型选通的真实气缸组适配层（G2 侧挡用，300/450/600 三缸共用设备索引 10）。
-   同一时刻只允许一个气缸下降，其余两个强制提升；回写与 FB_SimDevice 完全一致的接收/完成序号，
+   极性（2026-11-25 现场确认）：阀得电 = 该缸**上升** = 挡料；失电 = **下降** = 放行。
+   同一时刻只允许一个气缸上升挡料，其余两个强制下降放行；回写与 FB_SimDevice 完全一致的接收/完成序号，
    使上层流程与互锁无需区分单缸、多缸或仿真。
-   命令目标 lrTarget：0 = 三缸全部提升；300 / 450 / 600 = 对应料型气缸下降，其余两个提升。
-   lrTarget 在 0..1 之间时按单缸旧语义映射：>0.5 视为「降到当前料型」，<=0.5 视为三缸全部提升。 *)
+   命令目标 lrTarget：0 = 三缸全部下降（放行）；300 / 450 / 600 = 对应料型气缸上升挡料，其余两个下降。
+   lrTarget 在 0..1 之间时按单缸旧语义映射：>0.5 视为「升到当前料型」，<=0.5 视为三缸全部下降。 *)
 VAR_INPUT
 	xUseReal : BOOL; (* TRUE 表示本编号由真实气缸组接管；FALSE 时三个阀全部失电且不响应任何命令。 *)
 	xEnable : BOOL; (* 设备级使能，来自整机许可；FALSE 时阀失电并清序号。 *)
 	xReset : BOOL; (* 故障复位上升沿；清锁存错误与序号。 *)
 	xFaultHold : BOOL; (* 整机故障保持：TRUE 时三个阀立即失电，直到复位。 *)
-	uiMaterialModel : UINT; (* 当前运行料型 300/450/600；旧语义 lrTarget>0.5 时降到本料型。 *)
-	xSensorRetract1 : BOOL; (* 1 号缸（300）提升到位传感器原始电平，TRUE 表示该端有信号。 *)
-	xSensorExtend1 : BOOL; (* 1 号缸（300）下降到位传感器原始电平。 *)
-	xSensorRetract2 : BOOL; (* 2 号缸（450）提升到位传感器原始电平。 *)
-	xSensorExtend2 : BOOL; (* 2 号缸（450）下降到位传感器原始电平。 *)
-	xSensorRetract3 : BOOL; (* 3 号缸（600）提升到位传感器原始电平。 *)
-	xSensorExtend3 : BOOL; (* 3 号缸（600）下降到位传感器原始电平。 *)
+	uiMaterialModel : UINT; (* 当前运行料型 300/450/600；旧语义 lrTarget>0.5 时升到本料型。 *)
+	xSensorRetract1 : BOOL; (* 1 号缸（300）下降到位传感器原始电平，TRUE 表示该端有信号。 *)
+	xSensorExtend1 : BOOL; (* 1 号缸（300）上升挡料到位传感器原始电平。 *)
+	xSensorRetract2 : BOOL; (* 2 号缸（450）下降到位传感器原始电平。 *)
+	xSensorExtend2 : BOOL; (* 2 号缸（450）上升挡料到位传感器原始电平。 *)
+	xSensorRetract3 : BOOL; (* 3 号缸（600）下降到位传感器原始电平。 *)
+	xSensorExtend3 : BOOL; (* 3 号缸（600）上升挡料到位传感器原始电平。 *)
 	xInvertSensors : BOOL; (* TRUE 表示六个传感器均为低电平有效，本层统一取反，不动上层。 *)
 	xInvertValve : BOOL; (* TRUE 表示三个阀均为低电平使能；默认 FALSE，即高电平使能。 *)
 	tSensorTimeout : TIME := T#3S; (* 六个传感器全部无信号达到该时间判为整组丢失，报 3004。 *)
@@ -24,21 +25,21 @@ VAR_INPUT
 	stCommand : ST_DeviceCommand; (* 上层统一设备命令，本层只响应 Position 的 0/300/450/600 目标。 *)
 END_VAR
 VAR_OUTPUT
-	stStatus : ST_DeviceStatus; (* 与 FB_SimDevice 语义一致；目标缸下降到位 1.0，三缸全提 0.0，中间保持上次值。 *)
+	stStatus : ST_DeviceStatus; (* 与 FB_SimDevice 语义一致；目标缸上升挡料到位 1.0，三缸全降放行 0.0，中间保持上次值。 *)
 	aValve : ARRAY[1..3] OF BOOL; (* 三个阀的电气电平（已含 xInvertValve），直接接物理输出点；索引 1=300，2=450，3=600。 *)
-	uiActiveBand : UINT; (* 当前实际下降的料型带号；0 表示三个缸都在提升位。 *)
+	uiActiveBand : UINT; (* 当前实际上升挡料的料型带号；0 表示三个缸都在下降位(放行)。 *)
 END_VAR
 VAR
 	rtReset : R_TRIG; (* 复位上升沿。 *)
 	tonNoSensor : TON; (* 六个传感器全部无信号的持续计时。 *)
 	tonTravel : TON; (* 命令发出后等待到位的计时。 *)
 	udiLastID : UDINT; (* 上次已接受的命令序号。 *)
-	aRetract : ARRAY[1..3] OF BOOL; (* 取反处理后的三路提升信号。 *)
-	aExtend : ARRAY[1..3] OF BOOL; (* 取反处理后的三路下降信号。 *)
-	xAllRetract : BOOL; (* 三个缸都确认在提升位。 *)
-	xPositionKnown : BOOL; (* 三缸姿态是否都已由传感器确立；未确立时 xReady 必须为 FALSE，防止上层把未知当成已提升。 *)
+	aRetract : ARRAY[1..3] OF BOOL; (* 取反处理后的三路下降信号。 *)
+	aExtend : ARRAY[1..3] OF BOOL; (* 取反处理后的三路上升挡料信号。 *)
+	xAllRetract : BOOL; (* 三个缸都确认在下降位。 *)
+	xPositionKnown : BOOL; (* 三缸姿态是否都已由传感器确立；未确立时 xReady 必须为 FALSE，防止上层把未知当成已下降。 *)
 	xCmdValid : BOOL; (* 当前存在有效的保位命令，阀按此持续输出。 *)
-	uiTargetBand : UINT; (* 有效命令期望下降的料型带号；0 表示三缸全部提升。 *)
+	uiTargetBand : UINT; (* 有效命令期望上升挡料的料型带号；0 表示三缸全部下降。 *)
 	xTravelling : BOOL; (* 尚未确认到达命令要求的姿态。 *)
 	i : INT; (* 本扫描数组遍历索引；含义及范围以当前 FOR 循环为准。 *)
 END_VAR
@@ -108,7 +109,7 @@ ELSE
 		CASE stCommand.eAction OF
 		E_DeviceAction.Position:
 			IF (stCommand.lrTarget > 0.5) AND (stCommand.lrTarget <= 1.0) THEN
-				(* 单缸旧语义：1 = 降到当前料型；料型非法时报 2001，不猜一个缸去动作 *)
+				(* 单缸旧语义：1 = 升到当前料型；料型非法时报 2001，不猜一个缸去动作 *)
 				IF (uiMaterialModel = 300) OR (uiMaterialModel = 450) OR (uiMaterialModel = 600) THEN
 					uiTargetBand := uiMaterialModel;
 				ELSE
@@ -151,8 +152,8 @@ ELSE
 		stStatus.xBusy := FALSE;
 	END_IF
 
-	(* 到位判定：目标缸下降到位，并且另外两个缸都在提升位，才算本次命令完成。
-	   中间态（目标缸还没下去、或另一缸还没起来）都视为未完成，由超时兜底。 *)
+	(* 到位判定：目标缸上升挡料到位，并且另外两个缸都在下降位(放行)，才算本次命令完成。
+	   中间态（目标缸还没升起来、或另一缸还没落下去）都视为未完成，由超时兜底。 *)
 	IF xCmdValid AND xPositionKnown THEN
 		CASE uiTargetBand OF
 		0:
@@ -194,7 +195,7 @@ ELSIF uiTargetBand = 600 THEN
 	IF aExtend[3] THEN stStatus.lrPosition := 1.0; END_IF
 END_IF
 
-(* 实际下降的料型：命令目标有效且该缸确实到位才报带号，避免阀已得电但没下去时谎报挡料就位 *)
+(* 实际上升挡料的料型：命令目标有效且该缸确实到位才报带号，避免阀已得电但没上去时谎报挡料就位 *)
 uiActiveBand := 0;
 IF (uiTargetBand = 300) AND aExtend[1] THEN uiActiveBand := 300; END_IF
 IF (uiTargetBand = 450) AND aExtend[2] THEN uiActiveBand := 450; END_IF
@@ -208,7 +209,7 @@ IF tonTravel.Q AND NOT stStatus.xError THEN
 	xTravelling := FALSE;
 END_IF
 
-(* ===== 6. 阀输出：按保位命令持续输出，不是只在动作过程中输出；任何时刻最多一个缸下降 ===== *)
+(* ===== 6. 阀输出：按保位命令持续输出，不是只在动作过程中输出；任何时刻最多一个缸上升挡料 ===== *)
 aValve[1] := FALSE; aValve[2] := FALSE; aValve[3] := FALSE;
 IF xCmdValid AND xUseReal AND NOT stStatus.xError AND NOT xFaultHold THEN
 	aValve[1] := (uiTargetBand = 300);

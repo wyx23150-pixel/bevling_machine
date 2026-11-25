@@ -1,4 +1,4 @@
-(* 模块说明：切割前避让支线 Q：G4 流利条下降、G3 解除侧推、G2 侧挡下降。 *)
+(* 模块说明：切割前避让支线 Q：G4 流利条下降、G3 解除侧推、G2 侧挡上升挡料。 *)
 FUNCTION_BLOCK FB_ClearTransfer
 VAR_INPUT
     xExecute : BOOL; (* 子流程执行许可；须保持到完成，清 FALSE 复位该流程步骤和错误。 *)
@@ -37,8 +37,8 @@ IF F_Done(aStatus[12], udiToken) THEN uiStep := 20; END_IF;
 20: (* Q020 推动气缸 G3 放开。 *)
 aCommand[11] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
 IF F_Done(aStatus[11], udiToken) THEN uiStep := 30; END_IF;
-30: (* Q030 侧挡 G2 下降。目标固定发 1.0：本层不知道侧挡是单缸还是 300/450/600 三缸组，
-   由设备层自己解释——仿真气缸按 1.0 到伸出端，真实三缸组按当前料型选缸下降。 *)
+30: (* Q030 侧挡 G2 上升挡料（得电 = 上升）。目标固定发 1.0：本层不知道侧挡是单缸还是 300/450/600 三缸组，
+   由设备层自己解释——仿真气缸按 1.0 到得电端，真实三缸组按当前料型选缸上升、其余两个下降。 *)
 aCommand[10] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
 IF F_Done(aStatus[10], udiToken) THEN uiStep := 1000; END_IF;
 1000: (* 本支线完成，保持至 xExecute 撤销。 *) ;

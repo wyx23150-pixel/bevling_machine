@@ -59,7 +59,7 @@ FOR i:=1 TO 24 DO
                 (* 抬起前盘刀必须先抬起，否则刀还在工件里就松了压板。 *)
                 xAllowed:=xAllowed AND xKnifeUp;
             END_IF
-        (* G9 下刀时，下压到位、旋转停止、定长抬到避让高点、流利条下降、侧挡下降。 *)
+        (* G9 下刀时，下压到位、旋转停止、定长抬到避让高点、流利条下降、侧挡上升挡料。 *)
         17:
             IF aRequest[i].lrTarget>0.5 THEN
                 xAllowed:=xAllowed AND F_At(aStatus[9],1.0) AND NOT aStatus[8].xBusy
