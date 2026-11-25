@@ -31,6 +31,7 @@ GVL_IO_Physical.xDoG9Valve := aValveOut[17];
 (* 机械手两个气缸：G7 升降、G8 夹爪。xValve 已含 FB_RealCylinder 的极性处理，这里不再取反。 *)
 GVL_IO_Physical.xDoG7Valve := aValveOut[15];
 GVL_IO_Physical.xDoG8Valve := aValveOut[16];
+GVL_IO_Physical.xDoG4Valve := aValveOut[12];
 
 (* ===== 2. G2 当前料型带号：供诊断观察，不再从下降反馈反推 ===== *)
 GVL_IO.uiG2BandActive := uiG2Band;
@@ -44,3 +45,4 @@ axOutputs[4] := aValveOut[11];
 axOutputs[5] := aValveOut[17];
 axOutputs[6] := aValveOut[15];
 axOutputs[7] := aValveOut[16];
+axOutputs[8] := aValveOut[12];

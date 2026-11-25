@@ -36,6 +36,7 @@ VAR
 	fbRealG3 : FB_RealCylinder; (* G3 侧推气缸真实实例，绑定 xDoG3Valve 与 G3 收回传感器（单边）。 *)
 	fbRealG7 : FB_RealCylinder; (* G7 机械手升降真实实例，绑定 xDoG7Valve 与下降到位传感器（单边）。 *)
 	fbRealG8 : FB_RealCylinder; (* G8 机械手夹爪真实实例，绑定 xDoG8Valve 与夹紧到位传感器（单边）。 *)
+	fbRealG4 : FB_RealCylinder; (* G4 流利条升降真实实例，绑定 xDoG4Valve 与上下两端传感器（双端）。 *)
 	fbRealG9 : FB_RealCylinder; (* G9 盘刀升降真实实例，绑定 xDoG9Valve 与 G9 两端传感器。 *)
 	fbRealD6 : FB_RealSensor; (* D6 定长光电真实实例，只读；接管后取代 FB_SimPlant 产生料到位信号。 *)
 	axUseReal : ARRAY[1..24] OF BOOL; (* 本扫描逐台接管标志，直接取 stReal.axRealDevice；没有真实实例的编号由回填分支报 3002。 *)
@@ -189,6 +190,13 @@ fbRealG8(xUseReal := axUseReal[16], xEnable := xEnable, xReset := xReset,
 	xExtendByRetract := TRUE, tExtendConfirm := T#1S,
 	xInvertSensors := FALSE, xInvertValve := FALSE,
 	stConfig := aConfig[16], stCommand := aCommand[16]);
+fbRealG4(xUseReal := axUseReal[12], xEnable := xEnable, xReset := xReset,
+	xFaultHold := xFaultHold,
+	xSensorRetract := GVL_IO_Physical.xDiG4Retract, xSensorExtend := GVL_IO_Physical.xDiG4Extend,
+	(* 双端传感器齐全：走默认两端判定，不用退让模式。程序内部 0.0=下降、1.0=提升。 *)
+	xExtendByRetract := FALSE,
+	xInvertSensors := FALSE, xInvertValve := FALSE,
+	stConfig := aConfig[12], stCommand := aCommand[12]);
 fbRealG9(xUseReal := axUseReal[17], xEnable := xEnable, xReset := xReset,
 	xFaultHold := xFaultHold,
 	xSensorRetract := GVL_IO_Physical.xDiG9Retract, xSensorExtend := GVL_IO_Physical.xDiG9Extend,
@@ -223,6 +231,7 @@ FOR i := 1 TO 24 DO
 		9: aStatus[i] := fbRealG1.stStatus; aValveOut[i] := fbRealG1.xValve; aValveOutAux[i] := fbRealG1.xValve2;
 		10: aStatus[i] := fbRealG2.stStatus; aG2Valve := fbRealG2.aValve; uiG2Band := fbRealG2.uiActiveBand;
 		11: aStatus[i] := fbRealG3.stStatus; aValveOut[i] := fbRealG3.xValve;
+		12: aStatus[i] := fbRealG4.stStatus; aValveOut[i] := fbRealG4.xValve;
 		15: aStatus[i] := fbRealG7.stStatus; aValveOut[i] := fbRealG7.xValve;
 		16: aStatus[i] := fbRealG8.stStatus; aValveOut[i] := fbRealG8.xValve;
 		17: aStatus[i] := fbRealG9.stStatus; aValveOut[i] := fbRealG9.xValve;
