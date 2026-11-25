@@ -192,8 +192,12 @@ fbRealG8(xUseReal := axUseReal[16], xEnable := xEnable, xReset := xReset,
 	stConfig := aConfig[16], stCommand := aCommand[16]);
 fbRealG4(xUseReal := axUseReal[12], xEnable := xEnable, xReset := xReset,
 	xFaultHold := xFaultHold,
-	xSensorRetract := GVL_IO_Physical.xDiG4Retract, xSensorExtend := GVL_IO_Physical.xDiG4Extend,
-	(* 双端传感器齐全：走默认两端判定，不用退让模式。程序内部 0.0=下降、1.0=提升。 *)
+	xSensorRetract := FALSE, xSensorExtend := FALSE,
+	(* 现场流利条两端到位传感器有问题（2026-11-25）：先完全不判传感器，
+	   改成命令后按 tBlindTravel=2s 认定到位，姿态从 aConfig[12].lrInitialPosition（提升端）起步。
+	   传感器修好后把 xIgnoreSensors 改回 FALSE，并把两个形参换成
+	   GVL_IO_Physical.xDiG4Retract / xDiG4Extend 即恢复两端判定，流程不用动。 *)
+	xIgnoreSensors := TRUE, tBlindTravel := T#2S,
 	xExtendByRetract := FALSE,
 	xInvertSensors := FALSE, xInvertValve := FALSE,
 	stConfig := aConfig[12], stCommand := aCommand[12]);

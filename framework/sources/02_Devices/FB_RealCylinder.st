@@ -13,6 +13,11 @@ VAR_INPUT
 	xUseSecond : BOOL := FALSE; (* TRUE 表示由两个同步执行器组成：两组传感器必须同时到位才算该端到位。 *)
 	xExtendByRetract : BOOL := FALSE; (* 退让模式：伸出端传感器不可用时置 TRUE，改用「所有缩回信号都消失」推断伸出到位；默认 FALSE 仍按两端判定。 *)
 	tExtendConfirm : TIME := T#1S; (* 仅退让模式有效：缩回信号消失并持续该时间才确认伸出到位，避免气缸刚起步就误判为已伸出。 *)
+	xIgnoreSensors : BOOL := FALSE; (* 完全不用传感器（2026-11-25 加入）：两端传感器都不可用或未接时置 TRUE。
+	    置 TRUE 后 xSensorRetract / xSensorExtend 一律忽略，姿态从 stConfig.lrInitialPosition 起步，
+	    命令发出后经过 tBlindTravel 即认为到位；3003/3004 在该模式下关闭。
+	    这是调试期权宜手段：卡缸、失气、阀没接都会被当成「已到位」，传感器恢复后必须改回 FALSE。 *)
+	tBlindTravel : TIME := T#2S; (* 仅 xIgnoreSensors 有效：一次完整行程的估算时间，按实际机构调。 *)
 	xInvertSensors : BOOL; (* TRUE 表示两个传感器接线为低电平有效，本层统一取反，不动上层。 *)
 	xInvertValve : BOOL; (* TRUE 表示阀为低电平使能；默认 FALSE，即高电平使能。 *)
 	xFaultHold : BOOL := FALSE; (* 整机故障保持：TRUE 时阀立即失电并撤销保位，直到复位。 *)
@@ -31,6 +36,8 @@ VAR
 	tonNoSensor : TON; (* 两端均无信号的持续计时。 *)
 	tonExtendConfirm : TON; (* 退让模式下「缩回信号全部消失」的持续计时，到时才确认伸出到位。 *)
 	tonTravel : TON; (* 命令发出后等待到位的计时。 *)
+	tonBlind : TON; (* 盲走模式下的行程计时，到时直接认定到达命令端点。 *)
+	xBlindInit : BOOL; (* 盲走模式是否已用 stConfig.lrInitialPosition 建立初始姿态。 *)
 	udiLastID : UDINT; (* 上次已接受的命令序号。 *)
 	xSenseRetract : BOOL; (* 取反处理后的缩回信号：双执行器时为两侧 AND，TRUE 表示两侧都缩回到位。 *)
 	xRetractAny : BOOL; (* 取反处理后的缩回信号：双执行器时为两侧 OR，TRUE 表示至少一侧仍停在缩回位。退让模式用它判「两侧都离开」。 *)
@@ -51,11 +58,27 @@ IF xUseReal AND rtReset.Q THEN
 	stStatus.udiAcceptedID := 0; stStatus.udiCompletedID := 0;
 	tonNoSensor(IN := FALSE);
 	tonTravel(IN := FALSE);
+	tonBlind(IN := FALSE);
+	xBlindInit := FALSE;
 END_IF
 
 (* ===== 2. 传感器取反与姿态判定 ===== *)
 xSenseRetract := xSensorRetract XOR xInvertSensors;
 xSenseExtend := xSensorExtend XOR xInvertSensors;
+
+(* 盲走模式（2026-11-25 加入）：两端传感器都不可用或没接时，先把姿态建立成
+   stConfig.lrInitialPosition，再把两个传感器量强制清掉，让后面的判定链走
+   「两端都无信号」分支——那条分支只保持姿态、不清 xPositionKnown、也不再报 3004。
+   真正的到位改由 tBlindTravel 计时决定，见本段末尾的 tonBlind。 *)
+IF xIgnoreSensors THEN
+	xSenseRetract := FALSE;
+	xSenseExtend := FALSE;
+	IF NOT xBlindInit THEN
+		lrLastKnown := stConfig.lrInitialPosition; xBlindInit := TRUE;
+	END_IF
+	xPositionKnown := TRUE;
+	stStatus.lrPosition := lrLastKnown;
+END_IF
 
 (* 双执行器：两组必须同时到位才算该端到位。
    左侧在上、右侧在下时两个都为 FALSE，自然落进下面的“两端都无信号”分支：
@@ -73,13 +96,15 @@ END_IF
    判定 = 左右两侧都没有缩回信号（都离开缩回位）并持续 tExtendConfirm；
    必须延时确认：缩回信号在气缸刚起步就掉，不延时会在压板还没压下去时就报已伸出，
    上层的压紧判定和自动流程会提前放行。延时期间保持上次姿态。 *)
-tonExtendConfirm(IN := xUseReal AND xExtendByRetract AND NOT xRetractAny, PT := tExtendConfirm);
-IF xExtendByRetract THEN
+tonExtendConfirm(IN := xUseReal AND xExtendByRetract AND NOT xIgnoreSensors AND NOT xRetractAny, PT := tExtendConfirm);
+IF xExtendByRetract AND NOT xIgnoreSensors THEN
 	xSenseExtend := tonExtendConfirm.Q;
 END_IF
 
-(* 退让模式下「两端都无信号」正是伸出到位的正常表现，不能再按传感器丢失报 3004，所以此模式关闭该计时。 *)
-tonNoSensor(IN := xUseReal AND NOT xExtendByRetract AND NOT xSenseRetract AND NOT xSenseExtend, PT := tSensorTimeout);
+(* 退让模式下「两端都无信号」正是伸出到位的正常表现，不能再按传感器丢失报 3004，所以此模式关闭该计时。
+   盲走模式同样不用传感器，一并关闭。 *)
+tonNoSensor(IN := xUseReal AND NOT xExtendByRetract AND NOT xIgnoreSensors
+	AND NOT xSenseRetract AND NOT xSenseExtend, PT := tSensorTimeout);
 
 IF xSenseRetract AND xSenseExtend THEN
 	(* 两端同时有信号：传感器短路、磁环位置错或机械卡在中间，姿态不可信 *)
@@ -97,6 +122,14 @@ ELSE
 		xPositionKnown := FALSE;
 		stStatus.xError := TRUE; stStatus.udiErrorID := 3004;
 	END_IF
+END_IF
+
+(* 盲走模式的到位计时：命令发出后走满 tBlindTravel 就把姿态直接记成命令端点。
+   注意这里没有任何机械确认，卡缸、失气、阀线没接都会在 2 秒后被判成「已到位」。 *)
+tonBlind(IN := xUseReal AND xIgnoreSensors AND xTravelling AND xCmdValid, PT := tBlindTravel);
+IF xIgnoreSensors AND tonBlind.Q THEN
+	IF xCmdExtend THEN lrLastKnown := 1.0; ELSE lrLastKnown := 0.0; END_IF
+	stStatus.lrPosition := lrLastKnown;
 END_IF
 
 (* ===== 3. 命令接收与保位判定 ===== *)
