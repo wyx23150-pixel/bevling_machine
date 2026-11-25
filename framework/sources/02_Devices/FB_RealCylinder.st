@@ -163,9 +163,10 @@ ELSE
 				stStatus.xBusy := TRUE;
 			END_IF
 		E_DeviceAction.Stop, E_DeviceAction.None:
-			xCmdValid := FALSE; xTravelling := FALSE;
-			stStatus.udiAcceptedID := 0; stStatus.udiCompletedID := 0;
-			udiLastID := 0;
+			(* 这里只撤销「本步动作」；姿态保位和互锁冻结在下方公共判断里统一处理。
+			   None 大多数扫描根本进不到这里（udiID=0 不触发接收），所以不能把保位逻辑放这。 *)
+			xTravelling := FALSE;
+			stStatus.xBusy := FALSE;
 		ELSE
 			(* 气缸没有连续运行、点动和回零，明确报错而不是静默不动 *)
 			stStatus.xError := TRUE; stStatus.udiErrorID := 2001;
@@ -173,10 +174,18 @@ ELSE
 		END_CASE
 	END_IF
 
-	(* 命令被撤销或失能：立即取消保位，阀随之失电 *)
-	IF (stCommand.eAction = E_DeviceAction.Stop) OR (stCommand.eAction = E_DeviceAction.None)
-		OR NOT xEnable THEN
-		xCmdValid := FALSE; xTravelling := FALSE;
+	(* 无请求或互锁拦停：只清忙碌，姿态保位继续保持，阀按上次端点持续输出。
+	   上层每周期只提出当前步骤的动作，其余设备必然是 None；若在这里撤保位，
+	   机械手平移第一步 G8 就会掉回夹紧（实测报 5007）。
+	   Stop 来自互锁，还要把目标冻结在当前已确认端点：单电控缸不能靠失电来「停」，
+	   失电就是回弹簧端，可能正好是互锁要阻止的方向（带料禁止 G7 下降，一失电它反而掉下来）。
+	   Stop 的 udiID 可能和上次相同而进不到上面接收分支，所以冻结必须放在这里。
+	   真正的泄压只由 xEnable=FALSE（急停/许可丢失）、xFaultHold（故障）、xError 触发。 *)
+	IF (stCommand.eAction = E_DeviceAction.Stop) OR (stCommand.eAction = E_DeviceAction.None) THEN
+		IF (stCommand.eAction = E_DeviceAction.Stop) AND xCmdValid THEN
+			xCmdExtend := lrLastKnown > 0.5;
+		END_IF
+		xTravelling := FALSE;
 		stStatus.xBusy := FALSE;
 	END_IF
 

@@ -135,9 +135,10 @@ ELSE
 				xCmdValid := FALSE;
 			END_IF
 		E_DeviceAction.Stop, E_DeviceAction.None:
-			xCmdValid := FALSE; xTravelling := FALSE; uiTargetBand := 0;
-			stStatus.udiAcceptedID := 0; stStatus.udiCompletedID := 0;
-			udiLastID := 0;
+			(* 这里只撤销「本步动作」；姿态保位和互锁冻结在下方公共判断里统一处理。
+			   None 大多数扫描根本进不到这里（udiID=0 不触发接收），所以不能把保位逻辑放这。 *)
+			xTravelling := FALSE;
+			stStatus.xBusy := FALSE;
 		ELSE
 			(* 气缸组没有连续运行、点动和回零，明确报错而不是静默不动 *)
 			stStatus.xError := TRUE; stStatus.udiErrorID := 2001;
@@ -145,10 +146,16 @@ ELSE
 		END_CASE
 	END_IF
 
-	(* 命令被撤销或失能：立即取消保位，阀随之失电 *)
-	IF (stCommand.eAction = E_DeviceAction.Stop) OR (stCommand.eAction = E_DeviceAction.None)
-		OR NOT xEnable THEN
-		xCmdValid := FALSE; xTravelling := FALSE;
+	(* 无请求或互锁拦停：只清忙碌，姿态保位继续保持，三个阀按上次目标带持续输出。
+	   三缸组若在这里掉电，挡料缸会在切割中途落下来，料失去侧向支撑。
+	   Stop 来自互锁，还要把目标冻结在当前已确认的料型带上：
+	   单电控缸不能靠失电来「停」，失电就是回弹簧端。
+	   Stop 的 udiID 可能和上次相同而进不到上面接收分支，所以冻结必须放在这里。 *)
+	IF (stCommand.eAction = E_DeviceAction.Stop) OR (stCommand.eAction = E_DeviceAction.None) THEN
+		IF (stCommand.eAction = E_DeviceAction.Stop) AND xCmdValid THEN
+			uiTargetBand := uiActiveBand;
+		END_IF
+		xTravelling := FALSE;
 		stStatus.xBusy := FALSE;
 	END_IF
 

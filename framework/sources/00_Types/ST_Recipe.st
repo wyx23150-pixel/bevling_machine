@@ -10,7 +10,7 @@ lrPositionVelocity : LREAL := 10.0; (* 其余定位动作的公共请求速度�
 lrBeltVelocity : LREAL := 10.0; (* D1 皮带运行速度请求，当前未换算到实际驱动器单位。 *)
 lrSpindleVelocity : LREAL := 50.0; (* D3 盘刀运行速度请求，mm/s；不是已标定的实际转速。自动切割默认 50。 *)
 lrLengthPosition : LREAL := 300.0; (* D4 定长左右轴的工作位置，mm；料到位即在此处被光电检测到。 *)
-lrLengthClear : LREAL := 1000.0; (* D4 定长左右轴的切割前避让位置，mm；与工作位置隔开一段行程。 *)
+lrLengthClear : LREAL := 600; (* D4 定长左右轴的切割前避让位置，mm；与工作位置隔开一段行程。 *)
 lrRotateAngle : LREAL := 30; (* D8 平台旋转目标角度，示例范围为正负 360，实机角度单位待标定。 *)
 (* ===== 以下三个字段已废弃（2026-11-20 机械手改两次夹取流程后不再使用），保留只为不让后续字段位移。 ===== *)
 lrGripperFront : LREAL := 100.0; (* 废弃：旧单次取料的前进位置，改用 lrGripPick1/Pick2。 *)

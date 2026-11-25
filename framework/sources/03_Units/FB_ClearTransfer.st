@@ -1,4 +1,5 @@
-(* 模块说明：切割前避让支线 Q：G4 流利条下降、G3 解除侧推、G2 侧挡上升挡料。 *)
+(* 模块说明：切割前避让支线 Q：G4 流利条下降、G3 解除侧推、G2 侧挡下降让开。
+   侧挡只在本支线降下；上升挡料发生在送料与侧推阶段（见 FB_AutoCycle 的 FeedWait）。 *)
 FUNCTION_BLOCK FB_ClearTransfer
 VAR_INPUT
     xExecute : BOOL; (* 子流程执行许可；须保持到完成，清 FALSE 复位该流程步骤和错误。 *)
@@ -37,9 +38,12 @@ IF F_Done(aStatus[12], udiToken) THEN uiStep := 20; END_IF;
 20: (* Q020 推动气缸 G3 放开。 *)
 aCommand[11] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
 IF F_Done(aStatus[11], udiToken) THEN uiStep := 30; END_IF;
-30: (* Q030 侧挡 G2 上升挡料（得电 = 上升）。目标固定发 1.0：本层不知道侧挡是单缸还是 300/450/600 三缸组，
-   由设备层自己解释——仿真气缸按 1.0 到得电端，真实三缸组按当前料型选缸上升、其余两个下降。 *)
-aCommand[10] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
+30: (* Q030 侧挡 G2 下降到低位让开（得电 = 上升 = 挡料，失电 = 下降 = 放行）。
+    切割阶段侧挡必须在低位，否则与刀具和工件干涉；上升挡料只发生在
+    FB_AutoCycle 的 FeedWait 和随后的侧推阶段。目标固定发 0.0：
+    本层不知道侧挡是单缸还是 300/450/600 三缸组，由设备层自己解释——
+    仿真气缸按 0.0 到失电端，真实三缸组按 0.0 让三个缸全部下降。 *)
+aCommand[10] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
 IF F_Done(aStatus[10], udiToken) THEN uiStep := 1000; END_IF;
 1000: (* 本支线完成，保持至 xExecute 撤销。 *) ;
 ELSE xError := TRUE; udiErrorID := 4200;

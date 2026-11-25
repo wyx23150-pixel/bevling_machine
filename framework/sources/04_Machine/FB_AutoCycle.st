@@ -27,9 +27,8 @@ END_VAR
 VAR
     ePrevStep : E_AutoStep := E_AutoStep.Fault; (* 上扫描主工序状态，用于产生步骤入口标志。 *)
     udiToken : UDINT; (* 本步骤专用动作序号；同一步中的设备共用该号，以排除旧完成信号。 *)
-    udiSpindleToken : UDINT; (* 盘刀运行命令序号，切割过程中保持该号，避免重复重启盘刀命令。 *)
-    udiPressToken : UDINT; (* G1 下压保位序号；PressDown 入口分配，后续步骤持续用该号重发，保证单电控阀不断电。 *)
-    udiKnifeToken : UDINT; (* G9 下刀保位序号；KnifeDown 入口分配，同上。 *)
+    udiSpindleToken : UDINT; (* 盘刀运行命令序号，切割过程中保持该号，避免重复重启盘刀命令。
+       注意 D3 是轴：轴在无请求时会主动 MC_Stop，所以 SpindleOn/KnifeDown/Cutting 必须每步重发。 *)
     xEntry : BOOL; (* 本扫描为新步骤入口；用于分配新序号并复位步骤超时计时。 *)
     xSawSensorClear : BOOL; (* 本轮送料已观察到光电离开；须先有该标志再接受新到位，防止残留信号触发。 *)
     tonStep : TON; (* 步骤超时定时器；进入新步骤时复位，超时错误码由模块及当前步号组成。 *)
@@ -62,6 +61,9 @@ E_AutoStep.FeedWait:
     IF xEntry THEN xSawSensorClear:=FALSE; END_IF
     IF NOT xMaterialAtLength THEN xSawSensorClear:=TRUE; END_IF
     aCommand[1]:=F_Command(E_DeviceAction.Run,udiToken,0.0,stRecipe.lrBeltVelocity);
+    (* 送料与随后的侧推都需要侧挡升起挡料；切割前由 Q 支线降到低位。
+       这里只发一次，之后由设备层保持，不必每步重发。 *)
+    aCommand[10]:=F_Command(E_DeviceAction.Position,udiToken,1.0,stRecipe.lrPositionVelocity);
     IF xSawSensorClear AND xMaterialAtLength AND F_At(aStatus[5],stRecipe.lrLengthDown) THEN eStep:=E_AutoStep.StopFeed; END_IF
 (* 本步不再给 D1 运行请求，整机周期清空请求后等待皮带非运行、非忙。 *)
 E_AutoStep.StopFeed:
@@ -79,34 +81,31 @@ E_AutoStep.Rotate:
     IF F_Done(aStatus[8],udiToken) THEN eStep:=E_AutoStep.PressDown; END_IF
 (* G1 下压到位。 *)
 E_AutoStep.PressDown:
-    IF xEntry THEN udiPressToken:=udiToken; END_IF
-    aCommand[9]:=F_Command(E_DeviceAction.Position,udiPressToken,1.0,stRecipe.lrPositionVelocity);
-    IF F_Done(aStatus[9],udiPressToken) THEN eStep:=E_AutoStep.SpindleOn; END_IF
-(* D3 盘刀先转起来，转稳了再下刀；此时刀还没下来，G1 保持压紧。 *)
+    (* G1 压紧只在这里提出一次，之后由设备层保持，直到 PostCut 第 20 步抬压。 *)
+    aCommand[9]:=F_Command(E_DeviceAction.Position,udiToken,1.0,stRecipe.lrPositionVelocity);
+    IF F_Done(aStatus[9],udiToken) THEN eStep:=E_AutoStep.SpindleOn; END_IF
+(* D3 盘刀先转起来，转稳了再下刀；此时刀还没下来，G1 靠保位继续压紧。 *)
 E_AutoStep.SpindleOn:
     udiSpindleToken:=udiToken;
-    aCommand[9]:=F_Command(E_DeviceAction.Position,udiPressToken,1.0,stRecipe.lrPositionVelocity);
     aCommand[3]:=F_Command(E_DeviceAction.Run,udiSpindleToken,0.0,stRecipe.lrSpindleVelocity);
     IF F_Done(aStatus[3],udiSpindleToken) AND aStatus[3].xActive THEN eStep:=E_AutoStep.KnifeDown; END_IF
 (* G9 盘刀下降到位；下降全程 D3 保持运行。 *)
 E_AutoStep.KnifeDown:
-    IF xEntry THEN udiKnifeToken:=udiToken; END_IF
-    aCommand[9]:=F_Command(E_DeviceAction.Position,udiPressToken,1.0,stRecipe.lrPositionVelocity);
+    (* G9 下刀只在这里提出一次；到位后由设备层保持下位，直到 PostCut 第 10 步抬刀。 *)
     aCommand[3]:=F_Command(E_DeviceAction.Run,udiSpindleToken,0.0,stRecipe.lrSpindleVelocity);
-    aCommand[17]:=F_Command(E_DeviceAction.Position,udiKnifeToken,1.0,stRecipe.lrPositionVelocity);
-    IF F_Done(aStatus[17],udiKnifeToken) THEN eStep:=E_AutoStep.Cutting; END_IF
-(* 保持 D3 运行，G6 吹气，D2 走到回刀起点加切割长度；以 D2 到位作为切割完成。 *)
+    aCommand[17]:=F_Command(E_DeviceAction.Position,udiToken,1.0,stRecipe.lrPositionVelocity);
+    IF F_Done(aStatus[17],udiToken) THEN eStep:=E_AutoStep.Cutting; END_IF
+(* 保持 D3 运行，G6 吹气，D2 走到回刀起点加切割长度；以 D2 到位作为切割完成。
+   G1/G9 不再重发：设备层保持，压紧与下刀靠姿态保持延续。 *)
 E_AutoStep.Cutting:
-    aCommand[9]:=F_Command(E_DeviceAction.Position,udiPressToken,1.0,stRecipe.lrPositionVelocity);
-    aCommand[17]:=F_Command(E_DeviceAction.Position,udiKnifeToken,1.0,stRecipe.lrPositionVelocity);
     aCommand[3]:=F_Command(E_DeviceAction.Run,udiSpindleToken,0.0,stRecipe.lrSpindleVelocity);
     aCommand[14]:=F_Command(E_DeviceAction.Run,udiToken,0.0,0.0);
     aCommand[2]:=F_Command(E_DeviceAction.Position,udiToken,stRecipe.lrCutHome+stRecipe.lrCutLength,stRecipe.lrCutVelocity);
     IF F_Done(aStatus[2],udiToken) THEN eStep:=E_AutoStep.StopCut; END_IF
 (* 撤销 D3/G6 运行请求，等待盘刀停止且吹气关闭后收尾。 *)
 E_AutoStep.StopCut:
-    aCommand[9]:=F_Command(E_DeviceAction.Position,udiPressToken,1.0,stRecipe.lrPositionVelocity);
-    aCommand[17]:=F_Command(E_DeviceAction.Position,udiKnifeToken,1.0,stRecipe.lrPositionVelocity);
+    (* G1/G9 不再重发：本步只是等盘刀停下、吹气关闭，压紧和下刀由设备层保持。
+       下一动作是 PostCut 第 10 步抬刀，届时才改变 G9 的目标。 *)
     IF NOT aStatus[3].xActive AND NOT aStatus[3].xBusy AND NOT aStatus[14].xActive THEN eStep:=E_AutoStep.PostCut; END_IF
 (* 先抬刀再抬压，随后三支线同步执行；全部结束才完成本轮。 *)
 E_AutoStep.PostCut:
@@ -127,7 +126,8 @@ END_CASE
    是真的不需要还是漏掉了。新增步骤时先到这里补一行。
    错误码约定：4800 + 步号 + 1，例 SpindleOn=4881、Cutting=4891。
    这里不主动发 Stop：报错后本流程转 Fault，下一扫描不再提出任何请求，
-   设备管理器收到 None 即停止，轴走 MC_Stop，气缸阀失电。 *)
+   设备管理器收到 None：轴走 MC_Stop 停在原地，气缸保持上次姿态（设备层保位），
+   真正泄压发生在整机故障保持 xFaultHold 或复位之后。 *)
 xGuardOK := TRUE;
 CASE eStep OF
 (* 无守护：要么在等外部条件，要么本步本身就在建立条件。 *)

@@ -28,7 +28,10 @@ VAR
 	stCommand : ST_OperatorCommand; (* 本周期选择并合并后的整机命令；本地停止始终优先于远程。 *)
 	stActiveRecipe : ST_Recipe; (* 本次初始化/自动启动时采纳的配方快照，运行中不直接跟随参数区变化。 *)
 	aRequest : ARRAY[1..24] OF ST_DeviceCommand; (* 初始化/手动/自动产生的原始请求，每周期先清空，再交互锁筛选。 *)
-	stEmpty : ST_DeviceCommand; (* 默认全零设备命令，每周期用它清空原始请求，未被重新提出的动作自动取消。 *)
+	stEmpty : ST_DeviceCommand; (* 默认全零设备命令，每周期用它清空原始请求。
+	    清空后的语义按设备类型分：轴收到空请求会 MC_Stop（停在原地），
+	    气缸则保持上次姿态——保位由 FB_RealCylinder / FB_RealCylinderGroup 负责，
+	    真正的泄压只在 xEnable=FALSE、xFaultHold 或设备故障时发生。 *)
 	fbDevices : FB_DeviceManager; (* 统一设备管理器，每周期调用一次，汇总各设备反馈。 *)
 	fbManual : FB_ManualControl; (* 手动请求转换功能块，须处于手动并已释放全部按钮才使能。 *)
 	fbAuto : FB_AutoCycle; (* 自动主流程功能块，仅在整机 Automatic 状态运行。 *)

@@ -37,8 +37,8 @@ tonStep(IN:=xExecute AND NOT xEntry AND (uiStep>0) AND (uiStep<1000),PT:=stRecip
 IF xExecute AND NOT xError THEN
     CASE uiStep OF
     0: (* 待机，执行许可有效后进入抬刀。 *) uiStep := 10;
-    10: (* 先 G9 盘刀提升；同时保持 G1 下压，刀没抬起来之前不能松压板。 *)
-        aCommand[9] := F_Command(E_DeviceAction.Position,udiToken,1.0,stRecipe.lrPositionVelocity);
+    10: (* 先 G9 盘刀提升。G1 不再重发：设备层保位让它继续压着，
+            刀没抬起来之前压板不会松，到第 20 步才显式改为抬起。 *)
         aCommand[17] := F_Command(E_DeviceAction.Position,udiToken,0.0,stRecipe.lrPositionVelocity);
         IF F_Done(aStatus[17],udiToken) THEN uiStep := 20; END_IF
     20: (* 再 G1 下压提升，等待本次序号完成。 *)
