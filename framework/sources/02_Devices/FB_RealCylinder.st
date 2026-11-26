@@ -13,6 +13,12 @@ VAR_INPUT
 	xUseSecond : BOOL := FALSE; (* TRUE 表示由两个同步执行器组成：两组传感器必须同时到位才算该端到位。 *)
 	xExtendByRetract : BOOL := FALSE; (* 退让模式：伸出端传感器不可用时置 TRUE，改用「所有缩回信号都消失」推断伸出到位；默认 FALSE 仍按两端判定。 *)
 	tExtendConfirm : TIME := T#1S; (* 仅退让模式有效：缩回信号消失并持续该时间才确认伸出到位，避免气缸刚起步就误判为已伸出。 *)
+	xRetractByTime : BOOL := FALSE; (* 缩回端也按时间认定（2026-11-26 加入），给机械手夹爪 G8 这种机构用：
+	    上下两片叠在一起，下面那片（G7）升起时会把上面那片顶住，
+	    夹住料时「缩回到位」传感器永远是 0，传感器只在两片空载贴合时才亮。
+	    置 TRUE 后，命令缩回（0.0）经过 tRetractConfirm 即认为到位，不再等缩回传感器。
+	    这是单边传感器无法表达「夹住料」这一状态的必然代价：卡缸、失气同样会被判成已夹紧。 *)
+	tRetractConfirm : TIME := T#1S; (* 仅 xRetractByTime 有效：从上位压到缩回端的时间，按机构实际调；太短会没夹稳就允许移动。 *)
 	xIgnoreSensors : BOOL := FALSE; (* 完全不用传感器（2026-11-25 加入）：两端传感器都不可用或未接时置 TRUE。
 	    置 TRUE 后 xSensorRetract / xSensorExtend 一律忽略，姿态从 stConfig.lrInitialPosition 起步，
 	    命令发出后经过 tBlindTravel 即认为到位；3003/3004 在该模式下关闭。
@@ -35,6 +41,7 @@ VAR
 	rtReset : R_TRIG; (* 复位上升沿。 *)
 	tonNoSensor : TON; (* 两端均无信号的持续计时。 *)
 	tonExtendConfirm : TON; (* 退让模式下「缩回信号全部消失」的持续计时，到时才确认伸出到位。 *)
+	tonRetractConfirm : TON; (* xRetractByTime 模式下「命令缩回后压到位」的计时，到时直接认定缩回到位。 *)
 	tonTravel : TON; (* 命令发出后等待到位的计时。 *)
 	tonBlind : TON; (* 盲走模式下的行程计时，到时直接认定到达命令端点。 *)
 	xBlindInit : BOOL; (* 盲走模式是否已用 stConfig.lrInitialPosition 建立初始姿态。 *)
@@ -59,6 +66,7 @@ IF xUseReal AND rtReset.Q THEN
 	tonNoSensor(IN := FALSE);
 	tonTravel(IN := FALSE);
 	tonBlind(IN := FALSE);
+	tonRetractConfirm(IN := FALSE);
 	xBlindInit := FALSE;
 END_IF
 
@@ -130,6 +138,15 @@ tonBlind(IN := xUseReal AND xIgnoreSensors AND xTravelling AND xCmdValid, PT := 
 IF xIgnoreSensors AND tonBlind.Q THEN
 	IF xCmdExtend THEN lrLastKnown := 1.0; ELSE lrLastKnown := 0.0; END_IF
 	stStatus.lrPosition := lrLastKnown;
+END_IF
+
+(* 缩回端按时间认定（xRetractByTime）：机械手夹爪带料时缩回传感器不会亮，
+   拿传感器判「已夹紧」会一直等到 3005 超时。命令缩回后计满 tRetractConfirm 即记成缩回端。
+   姿态已知标志不必强置：传感器全灭那条分支本来就只保持上次值、不清 xPositionKnown。 *)
+tonRetractConfirm(IN := xUseReal AND xRetractByTime AND xTravelling AND xCmdValid AND NOT xCmdExtend, PT := tRetractConfirm);
+IF xRetractByTime AND tonRetractConfirm.Q THEN
+	lrLastKnown := 0.0;
+	stStatus.lrPosition := 0.0;
 END_IF
 
 (* ===== 3. 命令接收与保位判定 ===== *)

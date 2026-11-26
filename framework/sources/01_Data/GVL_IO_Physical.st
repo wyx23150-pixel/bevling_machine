@@ -77,10 +77,12 @@ VAR_GLOBAL
     xDiG2_600Retract : BOOL; (* 600 缸下降到位（失电端/放行位）。 *)
     xDiG2_600Extend : BOOL; (* 600 缸上升到位（得电端/挡料位）。 *)
 
-    (* ===== 机械手两个气缸：同样单边传感器，只装失电回位端（下降到位 / 夹紧到位）。
-       伸出端（上升 / 打开）没有传感器，靠 FB_RealCylinder.xExtendByRetract 反推。 ===== *)
-    xDiG7Retract : BOOL; (* G7 机械手升降「下降到位」。待分配 DI 位。 *)
-    xDiG8Retract : BOOL; (* G8 机械手夹爪「夹紧到位」。待分配 DI 位。 *)
+    (* ===== 机械手两个气缸：上下两片铝片各自由一个气缸带动，只装失电回位端传感器。
+       上片「升起」没有传感器，靠 FB_RealCylinder.xExtendByRetract 反推； ===== *)
+    xDiG7Retract : BOOL; (* G7 机械手下片「下降到位」。待分配 DI 位。 *)
+    xDiG8Retract : BOOL; (* G8 机械手上片「压下到底」（两片贴合）。待分配 DI 位。
+        下片升起时会顶住上片，带料夹紧时本信号恒为 0，只有空载贴合才亮；
+        程序不用它判「夹紧完成」，改由 xRetractByTime 按时间认定。 *)
 
     (* ===== 流利条升降 G4：两端传感器 2026-11-25 起暂时停用（现场报故障）。
        程序改为盲走：命令后 2 秒认定到位，不读这两个点（FB_DeviceManager 里 xIgnoreSensors := TRUE）。

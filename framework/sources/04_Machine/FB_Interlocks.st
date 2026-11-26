@@ -83,10 +83,11 @@ FOR i:=1 TO 24 DO
             IF aRequest[i].lrTarget<0.5 THEN
                 xAllowed:=xAllowed AND xClampOpen;
             END_IF
-        (* G8 夹爪：夹紧（0）要求已经升到高位且平移轴停稳，运动中不许夹；打开（1）任何时候放行。 *)
+        (* G8 上片压下：两种组合都合法——下片在低位时是「空夹缩在平台下方」，
+            下片在高位时是「顶在平台上方夹料」。所以不能要求 G7 的位置，只要求平移轴停稳。 *)
         16:
             IF aRequest[i].lrTarget<0.5 THEN
-                xAllowed:=xAllowed AND F_At(aStatus[15],1.0) AND NOT aStatus[7].xBusy;
+                xAllowed:=xAllowed AND NOT aStatus[7].xBusy;
             END_IF
         (* G3 侧推：只在「伸出」时判前提。缩回任何时候都放行，
            否则初始化第 20 步给 G3 发 0 会被自己这条互锁拦住。 *)

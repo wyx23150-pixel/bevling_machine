@@ -25,8 +25,11 @@
    12    G4    流利条升降          Cylinder   已接       xDoG4Valve 0=下降，1=提升；两端传感器故障暂停用，程序盲走（命令后 2s 认到位）；默认仍走仿真
    13    G5    喷油阀              Valve      仿真       xDoG5Spray 预留，待分配输出点
    14    G6    吹气阀              Valve      仿真       xDoG6Air   预留，待分配输出点
-   15    G7    机械手升降          Cylinder   已接       xDoG7Valve 0=下降，1=提升；只有下降到位传感器
-   16    G8    机械手夹爪          Cylinder   已接       xDoG8Valve 1=打开，0=夹紧（注意与常规单电控缸相反）；只有夹紧到位传感器
+   15    G7    机械手下片升降      Cylinder   已接       xDoG7Valve 0=下降，1=上升；只有下降到位传感器；
+                                                       与 G8 的上片叠在一起，两片各自由一个气缸带动
+   16    G8    机械手上片夹爪      Cylinder   已接       xDoG8Valve 1=上片升起(打开)，0=上片压下(夹紧)；
+                                                       下片升起时会顶住上片，所以带料夹紧时「缩回到位」传感器恒为 0，
+                                                       夹紧判定改走 xRetractByTime（见 FB_RealCylinder）
    17    G9    盘刀升降            Cylinder   已接       xDoG9Valve 0=提升，1=下降进刀
    18    D9    侧推滑台电机        Axis       已接       cetui      300=等待位，400=避让位；与 G3 装在同一滑台上
    19-24 -     预留空位            Unused     -          -          不参与流程、仿真与回零统计

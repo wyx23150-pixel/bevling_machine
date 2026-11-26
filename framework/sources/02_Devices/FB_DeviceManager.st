@@ -186,8 +186,14 @@ fbRealG7(xUseReal := axUseReal[15], xEnable := xEnable, xReset := xReset,
 fbRealG8(xUseReal := axUseReal[16], xEnable := xEnable, xReset := xReset,
 	xFaultHold := xFaultHold,
 	xSensorRetract := GVL_IO_Physical.xDiG8Retract, xSensorExtend := FALSE,
-	(* 只有「夹紧到位」一个传感器：程序内部 0.0=夹紧、1.0=打开，靠退让模式反推打开到位。 *)
+	(* 机械手结构（2026-11-26 现场确认）：上下两片铝片各由一个气缸带动，G7 管下片升降、G8 管上片。
+	   程序内部 0.0=夹紧、1.0=打开。
+	   打开（1.0）用退让模式判：缩回信号消失并稳定 1 秒即认为上片已升起。
+	   夹紧（0.0）不能看传感器：下片（G7）升起时会把上片顶住，带料夹紧时
+	   「缩回到位」传感器恒为 0，只有两片空载贴合才亮。所以这里用 xRetractByTime，
+	   命令压下后计满 tRetractConfirm 即认为夹紧，代价是卡缸/失气也会被判成已夹紧。 *)
 	xExtendByRetract := TRUE, tExtendConfirm := T#1S,
+	xRetractByTime := TRUE, tRetractConfirm := T#1S,
 	xInvertSensors := FALSE, xInvertValve := FALSE,
 	stConfig := aConfig[16], stCommand := aCommand[16]);
 fbRealG4(xUseReal := axUseReal[12], xEnable := xEnable, xReset := xReset,

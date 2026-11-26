@@ -1,4 +1,4 @@
-(* 模块说明：初始姿态整理流程。20 步先摆好不影响定长的姿态，25 步 D5 回零落到零位，
+(* 模块说明：初始姿态整理流程。10/15/20 步先摆好不影响定长的姿态（含机械手两片归位），25 步 D5 回零落到零位，
    28 步回零其余真实轴，30 步确认零位，35 步按配方绝对定位。初始化全程不抬升定长上下。 *)
 FUNCTION_BLOCK FB_Initialize
 VAR_INPUT
@@ -14,7 +14,7 @@ VAR_OUTPUT
     xDone : BOOL; (* 本子流程完成标志；执行许可撤销后复位。 *)
     xError : BOOL; (* 本设备或本子流程发生故障；具体原因见对应错误码。 *)
     udiErrorID : UDINT; (* 非法步骤码 4600；动作超时码=4600+uiStep，可据此定位本支线等待点。 *)
-    uiStep : UINT; (* 当前子步骤：0 待机，10/20 摆姿态，25 回零 D5，28 回零其余轴，30 确认零位，35 定位，1000 完成。 *)
+    uiStep : UINT; (* 当前子步骤：0 待机，10 抬刀/抬压/打开上片，15 下片下降，20 避让并压下上片，25 回零 D5，28 回零其余轴，30 确认零位，35 定位，1000 完成。 *)
 END_VAR
 VAR
     uiPrevStep : UINT := 65535; (* 上扫描步骤，用于判断本扫描是否刚进入新步骤。 *)
@@ -32,20 +32,28 @@ tonStep(IN := xExecute AND (uiStep > 0) AND (uiStep < 1000) AND NOT xEntry, PT :
 IF xExecute AND NOT xError THEN
 CASE uiStep OF
 0: (* 待机；许可有效时进入首个动作。 *) uiStep := 10;
-10: (* 初始化 10：同时抬起 G9 盘刀、抬起 G1 下压、打开 G8 夹爪，三项都完成才继续。
-        G8 极性：1 = 打开，0 = 夹紧（现场阀定义），所以「打开」这里写 1.0。 *)
+10: (* 初始化 10：同时抬起 G9 盘刀、抬起 G1 下压、打开 G8 夹爪（上片升起），三项都完成才继续。
+        机械手结构（2026-11-26 现场确认）：G7 管下片升降、G8 管上片，两片叠在一起各自升降。
+        程序内部 1 = 打开（上片升起），0 = 夹紧（上片压下）。
+        先打开上片，下一步下片下降才有空间，互锁也才会放行。 *)
 aCommand[17] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
 aCommand[9] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
 aCommand[16] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
-IF F_Done(aStatus[17], udiToken) AND F_Done(aStatus[9], udiToken) AND F_Done(aStatus[16], udiToken) THEN uiStep := 20; END_IF;
-20: (* 初始化 20：G2 三缸下降放行、G3 释放、G4 提升、G7 下降。
-       这里刻意不给 D5 发定位命令：真实轴未回零就收 Position 会立刻报 2002，
-       D5 的安全姿态要等它自己回零之后（第 26 步）才能建立。 *)
+IF F_Done(aStatus[17], udiToken) AND F_Done(aStatus[9], udiToken) AND F_Done(aStatus[16], udiToken) THEN uiStep := 15; END_IF;
+15: (* 初始化 15：G7 下片降到平台下方。上一步已把上片打开，这里是空爪下降。
+        必须先降下片，下一步上片才压得到底；两片都到位才是真正的空闲姿态。 *)
+aCommand[15] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
+IF F_Done(aStatus[15], udiToken) THEN uiStep := 20; END_IF;
+20: (* 初始化 20：G2 三缸下降放行、G3 释放、G4 提升、G8 上片压下。
+        G8 压到底后两片贴合、整体缩在平台下方，这就是空闲姿态；这个姿态下横移会撞平台，
+        所以互锁不允许在「两片都下降」的组合下移动 D7。
+        这里刻意不给 D5 发定位命令：真实轴未回零就收 Position 会立刻报 2002，
+        D5 的安全姿态要等它自己回零之后（第 25 步）才能建立。 *)
 aCommand[10] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
 aCommand[11] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
 aCommand[12] := F_Command(E_DeviceAction.Position, udiToken, 1.0, stRecipe.lrPositionVelocity);
-aCommand[15] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
-IF F_Done(aStatus[10], udiToken) AND F_Done(aStatus[11], udiToken) AND F_Done(aStatus[12], udiToken) AND F_Done(aStatus[15], udiToken) THEN uiStep := 25; END_IF;
+aCommand[16] := F_Command(E_DeviceAction.Position, udiToken, 0.0, stRecipe.lrPositionVelocity);
+IF F_Done(aStatus[10], udiToken) AND F_Done(aStatus[11], udiToken) AND F_Done(aStatus[12], udiToken) AND F_Done(aStatus[16], udiToken) THEN uiStep := 25; END_IF;
 25: (* 初始化 25：先只回零 D5 定长上下，回零即落到零位。初始化全程不抬升，
        抬升只发生在自动流程切割前避让机械手那一步（FB_ClearLength 第 30 步）。
        单独一步是为了让 D5 先确定在低位，随后的 D4 回零行程才安全。 *)
@@ -54,7 +62,7 @@ IF F_Done(aStatus[5], udiToken) THEN uiStep := 28; END_IF;
 28: (* 初始化 28：回零 D2 走刀、D4 定长左右、D7 机械手平移、D8 平台旋转、D9 侧推滑台。
        这几个轴都必须在绝对定位之前回零，否则定位报 2002 且「全部轴已回零」永远为假。
        D9 的回零方式与原点信号来自轴配置（CmpHCMotion.MC_Homing），程序里不额外接传感器。
-       D7 同为真实轴，回零方式同样来自轴配置；此时 G7 已在第 20 步降到低位，
+       D7 同为真实轴，回零方式同样来自轴配置；此时 G7 已在第 15 步降到低位，
        如果 jixieshou 的回零动作会横扫全行程、低位会扫到机构，需要把 G7 抬升挪到回零之前。 *)
 aCommand[2] := F_Command(E_DeviceAction.Home, udiToken, 0.0, 0.0);
 aCommand[4] := F_Command(E_DeviceAction.Home, udiToken, 0.0, 0.0);
