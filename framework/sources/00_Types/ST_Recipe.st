@@ -38,5 +38,9 @@ lrGripDrop2 : LREAL := 800.0; (* 放置位 2：第二次放料的位置。 *)
 lrGripApproach : LREAL := 100.0; (* 接近偏移量，mm；放料后从放置位1后退这么多、取料前在夹取位2前这么多待位。 *)
 lrGripVelocity : LREAL := 200.0; (* D7 平移速度，mm/s；轴上限 aConfig[7].lrMaxVelocity=500。
     不能复用 lrPositionVelocity（10mm/s），1m 行程会跑 100 秒，直接超过 tStepTimeout 报 44xx。 *)
+tPostTimeout : TIME := T#60S; (* 收尾总步骤（PostCut）超时，独立于 tStepTimeout。
+    收尾要串行做完抬刀、抬压和机械手 22 步，再并行等回刀与定长复位，
+    D7 平移累计约 9 秒、气缸每步 1 秒确认、G4 盲走两步各 2 秒，30 秒会顶穿（实测报 4910）。
+    加在结构体末尾，避免新增字段让已有在线变量错位。 *)
 END_STRUCT
 END_TYPE

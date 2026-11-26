@@ -21,7 +21,7 @@ VAR_OUTPUT
     uiClearPushStep : UINT; (* 避让支线 R 当前步骤：10 等 G3 缩回，20 D9 退到避让位，1000 完成。 *)
     uiPostStep : UINT; (* 收尾总步骤：10 抬刀，20 抬压，30 等回刀与机械手，40 定长复位与侧推回等待位，1000 结束。 *)
     uiReturnKnifeStep : UINT; (* 收尾支线 A：10 喷油，20 D2 回刀，1000 完成。 *)
-    uiUnloadStep : UINT; (* 机械手移料支线 B 步骤，10..210 每步加 10，1000 完成；详见 FB_Unload。 *)
+    uiUnloadStep : UINT; (* 机械手移料支线 B 步骤，10..220 每步加 10，1000 完成；详见 FB_Unload。 *)
     uiResetLengthStep : UINT; (* 收尾支线 C：10 D5 降到零位，20 D4 回工作位，30 确认零位，1000 完成。 *)
 END_VAR
 VAR
@@ -46,9 +46,15 @@ xEntry := eStep <> ePrevStep;
 IF xEntry THEN udiToken := F_NextID(udiCounter); END_IF
 ePrevStep := eStep;
 (* 送料等料不计步骤超时；其余执行步按运行配方监控。
-   切割步单独用 tCutTimeout：走刀行程长，和其它单动作步共用一个 30 秒很容易误超时。 *)
+   切割步单独用 tCutTimeout：走刀行程长，和其它单动作步共用一个 30 秒很容易误超时。
+   收尾步（PostCut）用 tPostTimeout：本步包含抬刀、抬压和整条机械手支线（22 步），
+   中间支线内部换步不会复位本计时器，30 秒会顶穿（实测报 4910）。 *)
 tStepLimit := stRecipe.tStepTimeout;
-IF eStep = E_AutoStep.Cutting THEN tStepLimit := stRecipe.tCutTimeout; END_IF
+IF eStep = E_AutoStep.Cutting THEN
+    tStepLimit := stRecipe.tCutTimeout;
+ELSIF eStep = E_AutoStep.PostCut THEN
+    tStepLimit := stRecipe.tPostTimeout;
+END_IF
 tonStep(IN:=xRun AND NOT xEntry AND (eStep<>E_AutoStep.Idle)
     AND (eStep<>E_AutoStep.FeedWait) AND (eStep<>E_AutoStep.Complete)
     AND (eStep<>E_AutoStep.Fault),PT:=tStepLimit);

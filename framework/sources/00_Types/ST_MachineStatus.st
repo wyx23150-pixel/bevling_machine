@@ -19,7 +19,7 @@ STRUCT
 	uiClearTransferStep : UINT; (* 避让支线 Q 当前步骤：10 降 G4，20 松 G3，30 降 G2，1000 完成。 *)
 	uiPostStep : UINT; (* 收尾总步骤：10 抬刀，20 抬压，30 等回刀与机械手，40 定长复位，1000 结束。 *)
 	uiReturnKnifeStep : UINT; (* 收尾支线 A：10 喷油，20 D2 回刀，1000 完成。 *)
-	uiUnloadStep : UINT; (* 机械手移料支线 B 步骤，10..210 每步加 10，1000 完成；详见 FB_Unload。 *)
+	uiUnloadStep : UINT; (* 机械手移料支线 B 步骤，10..220 每步加 10，1000 完成；详见 FB_Unload。 *)
 	uiResetLengthStep : UINT; (* 收尾支线 C：10 D5 降到零位，20 D4 回工作位，30 确认零位，1000 完成。 *)
 	uiInitializeStep : UINT; (* 初始化步骤：10 抬刀/抬压/机械手两片压下，20 避让，25 回零 D5，28 回零其余轴，30 确认零位，35 定位，1000 完成。 *)
 	uiActiveMaterialModel : UINT; (* 已采纳的运行料型，取自运行配方；可能与尚未生效的参数区不同。 *)
