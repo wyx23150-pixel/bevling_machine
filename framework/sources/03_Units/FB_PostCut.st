@@ -15,7 +15,7 @@ VAR_OUTPUT
     udiErrorID : UDINT; (* 非法总步骤为 4700，超时为 4700+总步号；支线故障则向上传递支线错误码。 *)
     uiStep : UINT; (* 当前子步骤：0 待机，10 抬刀，20 抬压，30 等回刀与机械手，40 定长复位与 D9 回等待位，1000 完成。 *)
     uiKnifeStep : UINT; (* 收尾回刀支线 A 当前步骤：喷油、回刀或完成。 *)
-    uiUnloadStep : UINT; (* 机械手移料支线 B 步骤，10..200 每步加 10，1000 完成；详见 FB_Unload。 *)
+    uiUnloadStep : UINT; (* 机械手移料支线 B 步骤，10..210 每步加 10，1000 完成；详见 FB_Unload。 *)
     uiLengthStep : UINT; (* 定长复位支线 C 当前步骤，供监控定位等待点。 *)
 END_VAR
 VAR

@@ -21,7 +21,6 @@ VAR
 	xMotion : BOOL; (* 当前请求是否为点动或离开当前位置的定位，决定是否检查机构避让。 *)
 	xKnifeUp : BOOL; (* G9 刀具处于提升端且设备无忙无故障。 *)
 	xPressUp : BOOL; (* G1 下压机构处于抬起端且设备无忙无故障。 *)
-	xClampOpen : BOOL; (* G8 夹爪处于打开端且设备无忙无故障。 *)
     xPermitOK : BOOL; (* 仅总许可结果；用来区分"许可没通过"和"机构条件不满足"。 *)
     xStructBlocked : BOOL; (* 本扫描是否有请求因机构条件被拒。 *)
     uiStructDevice : UINT; (* 最后一个因机构条件被拒的设备索引。 *)
@@ -33,8 +32,7 @@ uiBlockedDevice:=0;
     xStructBlocked:=FALSE;
     uiStructDevice:=UINT#0;
 xKnifeUp:=F_At(aStatus[17],0.0); xPressUp:=F_At(aStatus[9],0.0);
-(* G8 极性：1 = 打开，0 = 夹紧（现场阀定义）；xClampOpen 的语义是「爪子是张开的」。 *)
-xClampOpen:=F_At(aStatus[16],1.0);
+(* 注意：机械手的两片姿态（G7/G8）已不再参与互锁判定，见下方 case 7 的说明。 *)
 FOR i:=1 TO 24 DO
     aCommand[i]:=aRequest[i];
     xPermitOK:=xPermit AND (i<>6);
@@ -82,11 +80,10 @@ FOR i:=1 TO 24 DO
             带料时不能降到低位由流程顺序保证：夹住后必须先到放置位、松开上片，才允许下片下降。 *)
         7:
             xAllowed:=xAllowed AND xKnifeUp AND xPressUp;
-        (* G7 机械手升降：下降到低位只允许空爪，带料下降会刮到台面或料堆。 *)
-        15:
-            IF aRequest[i].lrTarget<0.5 THEN
-                xAllowed:=xAllowed AND xClampOpen;
-            END_IF
+        (* G7 机械手升降：升和降都不再判姿态（2026-11-26 放开）。
+            两片叠置后，传感器分不出「空夹下降」和「带料下降」，
+            原来「下降只允许空爪」会把初始化里两片同时压下的正常动作拦住。
+            带料下降由流程顺序保证：必须先打开上片让料落到平台、横移让开，才允许下片下降。 *)
         (* G8 上片压下：两种组合都合法——下片在低位时是「空夹缩在平台下方」，
             下片在高位时是「顶在平台上方夹料」。所以不能要求 G7 的位置，只要求平移轴停稳。 *)
         16:

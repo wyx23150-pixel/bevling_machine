@@ -21,7 +21,7 @@ VAR_OUTPUT
     uiClearPushStep : UINT; (* 避让支线 R 当前步骤：10 等 G3 缩回，20 D9 退到避让位，1000 完成。 *)
     uiPostStep : UINT; (* 收尾总步骤：10 抬刀，20 抬压，30 等回刀与机械手，40 定长复位与侧推回等待位，1000 结束。 *)
     uiReturnKnifeStep : UINT; (* 收尾支线 A：10 喷油，20 D2 回刀，1000 完成。 *)
-    uiUnloadStep : UINT; (* 机械手移料支线 B 步骤，10..200 每步加 10，1000 完成；详见 FB_Unload。 *)
+    uiUnloadStep : UINT; (* 机械手移料支线 B 步骤，10..210 每步加 10，1000 完成；详见 FB_Unload。 *)
     uiResetLengthStep : UINT; (* 收尾支线 C：10 D5 降到零位，20 D4 回工作位，30 确认零位，1000 完成。 *)
 END_VAR
 VAR
