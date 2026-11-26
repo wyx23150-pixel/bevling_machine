@@ -72,12 +72,16 @@ FOR i:=1 TO 24 DO
                 xAllowed:=xAllowed AND F_At(aStatus[9],1.0) AND F_At(aStatus[17],1.0) AND aStatus[3].xActive;
             ELSE xAllowed:=xAllowed AND xKnifeUp;
             END_IF
-        (* D7 机械手平移（真实轴）：先进切割区的前提是刀和压板都已抬起。
-            姿态上只有两种组合可以在横向走：带料（夹爪夹紧）必须已经升到高位，
-            低位只允许空爪走；其余组合一律拦住，避免带着料在低位拖过台面。 *)
+        (* D7 机械手平移（真实轴）：进切割区的前提是刀和压板都已抬起。
+            四种组合都允许横移，各自用途：
+              两片都缩回（平台下方）——空爪在两件料之间移动，整机比料顶面低；
+              只有下片升起（上方夹紧）——带料横移；
+              只有上片升起 / 两片都升起——空爪打开着走。
+            原来还要求「夹爪打开 或 下片在高位」，会把「两片都缩回」也拦住，
+            而那个组合正好是空爪在平台下方通过的正常姿态，所以这里只判刀和压板。
+            带料时不能降到低位由流程顺序保证：夹住后必须先到放置位、松开上片，才允许下片下降。 *)
         7:
-            xAllowed:=xAllowed AND xKnifeUp AND xPressUp
-                AND (xClampOpen OR F_At(aStatus[15],1.0));
+            xAllowed:=xAllowed AND xKnifeUp AND xPressUp;
         (* G7 机械手升降：下降到低位只允许空爪，带料下降会刮到台面或料堆。 *)
         15:
             IF aRequest[i].lrTarget<0.5 THEN
