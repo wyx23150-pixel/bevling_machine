@@ -171,10 +171,11 @@ fbRealG2(xUseReal := axUseReal[10], xEnable := xEnable, xReset := xReset,
 fbRealG3(xUseReal := axUseReal[11], xEnable := xEnable, xReset := xReset,
 	xFaultHold := xFaultHold,
 	xSensorRetract := GVL_IO_Physical.xDiG3Retract, xSensorExtend := FALSE,
-	(* 现场：侧推阀 0=探出、1=收回，所以阀电平取反；程序内部仍是 1.0=伸出。
-	   只有收回一个传感器，靠退让模式反推探出。 *)
+	(* 现场（2026-11-27 改动）：侧推阀改成 1=推出、0=收回，与程序内部 1.0=伸出一致，不再取反。
+	   原先现场是 0=探出、1=收回才需要 xInvertValve。
+	   只有收回一个传感器，靠退让模式反推推出。 *)
 	xExtendByRetract := TRUE, tExtendConfirm := T#1S,
-	xInvertSensors := FALSE, xInvertValve := TRUE,
+	xInvertSensors := FALSE, xInvertValve := FALSE,
 	stConfig := aConfig[11], stCommand := aCommand[11]);
 fbRealG7(xUseReal := axUseReal[15], xEnable := xEnable, xReset := xReset,
 	xFaultHold := xFaultHold,

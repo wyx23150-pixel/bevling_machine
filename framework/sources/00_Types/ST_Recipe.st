@@ -31,10 +31,10 @@ lrSidePushVelocity : LREAL := 150.0; (* D9 侧推滑台定位速度，mm/s；100
 (* ===== 机械手 D7 两次夹取流程（2026-11-20）=====
    全部为 D7 平移轴坐标，单位 mm，行程 0..1000（aConfig[7].lrMaxPosition）。
    数值均为占位未标定值，现场按实际机构对；四个位置必须互不相同，校验见 F_RecipeValid。 *)
-lrGripPick1 : LREAL := 100.0; (* 夹取位 1：第一次夹取的位置。 *)
-lrGripPick2 : LREAL := 300.0; (* 夹取位 2：第二次夹取的位置。 *)
-lrGripDrop1 : LREAL := 500.0; (* 放置位 1：第一次放料的位置。 *)
-lrGripDrop2 : LREAL := 800.0; (* 放置位 2：第二次放料的位置。 *)
+lrGripPick1 : LREAL := 500; (* 夹取位 1：第一次夹取的位置。 *)
+lrGripPick2 : LREAL := 800; (* 夹取位 2：第二次夹取的位置。 *)
+lrGripDrop1 : LREAL := 300; (* 放置位 1：第一次放料的位置。 *)
+lrGripDrop2 : LREAL := 100; (* 放置位 2：第二次放料的位置。 *)
 lrGripApproach : LREAL := 100.0; (* 接近偏移量，mm；放料后从放置位1后退这么多、取料前在夹取位2前这么多待位。 *)
 lrGripVelocity : LREAL := 200.0; (* D7 平移速度，mm/s；轴上限 aConfig[7].lrMaxVelocity=500。
     不能复用 lrPositionVelocity（10mm/s），1m 行程会跑 100 秒，直接超过 tStepTimeout 报 44xx。 *)

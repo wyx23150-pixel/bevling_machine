@@ -31,9 +31,9 @@ VAR_GLOBAL
     xDoG2Valve300 : BOOL; (* G2 料型 300 侧挡阀：TRUE=该缸上升挡料，FALSE=下降放行。建议 QB(I) bit2。 *)
     xDoG2Valve450 : BOOL; (* G2 料型 450 侧挡阀：TRUE=该缸上升挡料，FALSE=下降放行。建议 QB(I) bit3。 *)
     xDoG2Valve600 : BOOL; (* G2 料型 600 侧挡阀：TRUE=该缸上升挡料，FALSE=下降放行。建议 QB(I) bit4。 *)
-    xDoG3Valve : BOOL; (* G3 侧推阀：TRUE=侧推伸出，FALSE=收回。建议 QB(I) bit5。
-        注意：现场该阀 0=探出、1=收回，程序里已用 FB_RealCylinder.xInvertValve 取反，
-        所以本符号仍然保持「TRUE=伸出」的语义，不要在映射页或接线里再翻一次。 *)
+    xDoG3Valve : BOOL; (* G3 侧推阀：TRUE=侧推推出，FALSE=收回。建议 QB(I) bit5。
+        注意：现场（2026-11-27 改动）该阀已改成 1=推出、0=收回，与「TRUE=推出」一致，
+        所以 FB_RealCylinder.xInvertValve 已改回 FALSE，不要在映射页或接线里再翻一次。 *)
     xDoG9Valve : BOOL; (* G9 盘刀升降阀：TRUE=下降进刀，FALSE=提升。建议 QB(I) bit6。 *)
     xDoG7Valve : BOOL; (* G7 机械手升降阀：TRUE=上升，FALSE=下降（下降为失电回位端）。待分配剩余 DO 位。 *)
     xDoG8Valve : BOOL; (* G8 机械手夹爪阀：TRUE=打开，FALSE=夹紧（夹紧为失电回位端）。待分配剩余 DO 位。 *)

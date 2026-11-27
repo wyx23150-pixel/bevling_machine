@@ -1,9 +1,7 @@
 (* 模块说明：真实设备接管与调试旁路设置。默认接管 2、3、4、5、6、7、8、9、17、18 十台（已验证的轴、光电与气缸），其余仍走仿真。 *)
 TYPE ST_RealDeviceSettings :
 STRUCT
-axRealDevice : ARRAY[1..24] OF BOOL :=
-    [FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE,
-     TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE];
+axRealDevice : ARRAY[1..24] OF BOOL := [FALSE, 11(TRUE), 2(FALSE), 4(TRUE), 6(FALSE)];
     (* 逐台接管开关：TRUE = 该编号走真实硬件，FALSE = 走仿真。默认 2/3/4/5/6/7/8/9/17/18 为 TRUE。
     每次上电或完整下载都会回到这个组合；要临时关某一台，在线改位即可，但重启后恢复。
     索引对照（与 GVL_DeviceIds 的对照表完全一致，换算规则：D1..D8 直接等于索引，G 编号+8=索引，D9 起 D 编号+9=索引）：

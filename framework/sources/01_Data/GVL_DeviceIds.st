@@ -21,7 +21,7 @@
    9     G1    下压气缸            Cylinder   已接       xDoG1ValveL/R  0=抬起，1=下压；左右双缸同动
    10    G2    侧挡升降（三缸）    Cylinder   已接       xDoG2Valve300/450/600 得电=该缸上升挡料，0=三缸全下降放行；
                                                        时序：送料和侧推阶段上升挡料（FeedWait 提出），切割阶段下降让开（Q 支线降下）
-   11    G3    推动气缸            Cylinder   已接       xDoG3Valve 0=放开(收回)，1=侧推(探出)；阀实际 0=探出，程序已取反；只有收回传感器
+   11    G3    推动气缸            Cylinder   已接       xDoG3Valve 1=侧推推出，0=收回；与程序语义一致不取反；只有收回传感器
    12    G4    流利条升降          Cylinder   已接       xDoG4Valve 0=下降，1=提升；两端传感器故障暂停用，程序盲走（命令后 2s 认到位）；默认仍走仿真
    13    G5    喷油阀              Valve      仿真       xDoG5Spray 预留，待分配输出点
    14    G6    吹气阀              Valve      仿真       xDoG6Air   预留，待分配输出点
